@@ -344,7 +344,7 @@ class MainActivity : ComponentActivity() {
             val bmp = withContext(Dispatchers.IO) { runCatching { importBackground(uri) }.getOrNull()?.also { Look.photoAccent = photoAccent(it) } }
             if (bmp != null) {
                 bgImage = bmp.asImageBitmap()
-                Look.background = Look.BG_PHOTO; Look.save()
+                Look.background = Look.BG_PHOTO; Look.scene = ""; Look.save() // your own photo, not a painted scene
                 applyWindowBackground()
             }
         }
@@ -408,8 +408,10 @@ class MainActivity : ComponentActivity() {
         if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
             intent.getStringExtra("theme")?.let { Look.theme = it }
             if (intent.hasExtra("font")) Look.font = intent.getIntExtra("font", 0)
-            if (intent.getBooleanExtra("onboarding", false)) Look.onboarded = false
+            if (intent.hasExtra("onboarding")) Look.onboarded = !intent.getBooleanExtra("onboarding", false)
             if (intent.hasExtra("bar_left")) Look.barLeft = intent.getBooleanExtra("bar_left", false)
+            // --es apply_theme builtin:dusk applies a built-in theme (saved, like tapping it)
+            intent.getStringExtra("apply_theme")?.let { id -> Look.BUILTIN_THEMES.find { it.id == id }?.let(Look::applyTheme) }
         }
         // debug: --ez msg_test true shows a fake chat in the message card (gone with the next real notification change),
         // a new one each time (to see the swap animation); --ez msg_test false hides it
@@ -788,7 +790,7 @@ class MainActivity : ComponentActivity() {
                             val haptics = LocalHapticFeedback.current
                             recents.forEach { app ->
                                 Image(
-                                    iconOf(app, Fg.toArgb()), app.label,
+                                    iconOf(app, Fg.toArgb(), Accent.toArgb()), app.label,
                                     Modifier.size(34.dp).combinedClickable(
                                         interactionSource = null, indication = null,
                                         onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); recentMenu = app.id },
@@ -832,7 +834,7 @@ class MainActivity : ComponentActivity() {
                         ) { m ->
                             if (m != null) {
                                 val app = apps.firstOrNull { it.pkg == m.pkg }
-                                MessageCard(m, msgs.size - 1, app?.let { iconOf(it, Fg.toArgb()) }, app?.label ?: m.pkg, onMore = ::expandNotifications, modifier = Modifier.padding(end = 28.dp, bottom = 16.dp))
+                                MessageCard(m, msgs.size - 1, app?.let { iconOf(it, Fg.toArgb(), Accent.toArgb()) }, app?.label ?: m.pkg, onMore = ::expandNotifications, modifier = Modifier.padding(end = 28.dp, bottom = 16.dp))
                             }
                         }
                     }
@@ -1153,7 +1155,7 @@ class MainActivity : ComponentActivity() {
                 transitionSpec = { fadeIn(tween(220, delayMillis = 60)) togetherWith fadeOut(tween(120)) using SizeTransform(clip = false) },
                 label = "notifCard",
             ) { open -> if (open && preview != null) NotificationCard(
-                preview, app.label, iconOf(app, Fg.toArgb()), ago(preview.time), focusReply = expandFocus,
+                preview, app.label, iconOf(app, Fg.toArgb(), Accent.toArgb()), ago(preview.time), focusReply = expandFocus,
                 onOpen = { openPreview(app, preview) },
                 onDismiss = { NotificationDots.dismiss(preview.key); expanded = null },
                 modifier = Modifier.padding(vertical = 6.dp).padding(end = 12.dp)
@@ -1180,7 +1182,7 @@ class MainActivity : ComponentActivity() {
                 horizontalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 if (Look.iconStyle != Look.ICON_NONE) Image(
-                    iconOf(app, Fg.toArgb()), null, Modifier.size(if (Look.iconStyle == Look.ICON_COLOR) 38.dp else 30.dp),
+                    iconOf(app, Fg.toArgb(), Accent.toArgb()), null, Modifier.size(if (Look.iconStyle == Look.ICON_COLOR || Look.iconStyle == Look.ICON_THEMED && Look.iconShape != Look.SHAPE_SYSTEM) 38.dp else 30.dp),
                     alpha = if (isHidden) 0.4f else if (Look.iconStyle == Look.ICON_GRAY) 0.8f else 1f, colorFilter = IconFilter,
                 )
                 val name = app.label.lowercase().replaceFirstChar { it.uppercase() }
@@ -1355,7 +1357,7 @@ class MainActivity : ComponentActivity() {
                 if (Look.iconStyle != Look.ICON_NONE) Box(Modifier.size(30.dp)) {
                     inside.take(4).forEachIndexed { i, a ->
                         Image(
-                            iconOf(a, Fg.toArgb()), null,
+                            iconOf(a, Fg.toArgb(), Accent.toArgb()), null,
                             Modifier.size(14.dp).offset(x = if (i % 2 == 0) 0.dp else 16.dp, y = if (i < 2) 0.dp else 16.dp),
                             alpha = if (Look.iconStyle == Look.ICON_GRAY) 0.8f else 1f, colorFilter = IconFilter,
                         )
@@ -1394,7 +1396,7 @@ class MainActivity : ComponentActivity() {
      * The app's icon as drawn in the list (settings → appearance → icons / shape). Themed = the app's monochrome
      * glyph in [fg] (Android 13+; apps without one fall back to gray). Shapes re-mask adaptive icons; others stay as they are.
      */
-    private fun iconOf(app: App, fg: Int) = iconCache.getOrPut("$iconTick:${Look.iconPack}:${Look.iconStyle}:${Look.iconShape}:$fg:${app.id}") {
+    private fun iconOf(app: App, fg: Int, tile: Int) = iconCache.getOrPut("$iconTick:${Look.iconPack}:${Look.iconStyle}:${Look.iconShape}:$fg:$tile:${app.id}") {
         val px = (48 * resources.displayMetrics.density).toInt()
         // a picked photo (menu → icon): the chosen shape, rounded square for "system"
         iconFile(app).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }?.let { src ->
@@ -1418,6 +1420,24 @@ class MainActivity : ComponentActivity() {
         val mono = if (themed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) adaptive?.monochrome else null
         val inset = px / 4 // adaptive layers are 108 units for a 72-unit visible area
         fun layer(l: android.graphics.drawable.Drawable) { l.setBounds(-inset, -inset, px + inset, px + inset); l.draw(c) }
+        // themed + a shape: the glyph in a tile of the theme color (light tile → dark glyph and the other way round)
+        if (themed && Look.iconShape != Look.SHAPE_SYSTEM) {
+            val ink = if (android.graphics.Color.luminance(tile) > 0.45f) 0xFF1A1918.toInt() else 0xFFF5F3EE.toInt()
+            c.drawPath(android.graphics.Path().apply {
+                if (Look.iconShape == Look.SHAPE_CIRCLE) addCircle(px / 2f, px / 2f, px / 2f, android.graphics.Path.Direction.CW)
+                else addRoundRect(0f, 0f, px.toFloat(), px.toFloat(), px * 0.28f, px * 0.28f, android.graphics.Path.Direction.CW)
+            }, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = tile })
+            val s = (px * 0.14f).toInt() // glyph a little smaller than the tile
+            // ponytail: apps without a monochrome layer use their foreground as a silhouette; legacy square icons become a blob
+            val glyph = (mono ?: adaptive?.foreground)?.mutate()
+            if (glyph != null) { glyph.setTint(ink); glyph.setBounds(-inset + s, -inset + s, px + inset - s, px + inset - s); glyph.draw(c) }
+            else {
+                val tmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888).also { d.setBounds(0, 0, px, px); d.draw(Canvas(it)) }
+                c.drawBitmap(tmp, null, android.graphics.Rect(s * 2, s * 2, px - s * 2, px - s * 2),
+                    android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply { colorFilter = android.graphics.PorterDuffColorFilter(ink, android.graphics.PorterDuff.Mode.SRC_IN) })
+            }
+            return@getOrPut (if (app.user != null) badged(bmp, app.user) else bmp).asImageBitmap()
+        }
         when {
             mono != null -> layer(mono.mutate().apply { setTint(fg) })
             adaptive != null && Look.iconShape != Look.SHAPE_SYSTEM -> {

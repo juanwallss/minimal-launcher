@@ -233,4 +233,9 @@
     <string name="tm_moss">moss</string>
     <string name="s_blur_system">this phone can’t blur the system wallpaper. choose “photo…” with the same picture to blur it</string>
     <string name="s_blur_photo">to blur a picture, choose “photo…”</string>
+    <string name="tm_dusk">dusk</string>
+    <string name="tm_stars">stars</string>
+    <string name="tm_dunes">dunes</string>
+    <string name="tm_waves">waves</string>
+    <string name="tm_street">street</string>
 </resources>

@@ -33,6 +33,13 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             signingConfig = signingConfigs.findByName("release")
         }
+        // Release speed (R8, not debuggable) but debug-signed, so it installs over the debug build without losing
+        // settings. For the owner's phone: ./gradlew installFast (debug builds run Compose several times slower).
+        create("fast") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
     }
     buildFeatures { compose = true }
     compileOptions {

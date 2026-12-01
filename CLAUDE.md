@@ -20,7 +20,9 @@ No standalone Java on the Mac — use Android Studio's JDK. SDK is at `~/Library
 ```bash
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 ./gradlew assembleDebug      # compile check
-./gradlew installDebug       # build + install on the connected phone
+./gradlew installDebug       # build + install (emulator / quick checks)
+./gradlew installFast        # owner's phone: R8 + not debuggable, debug-signed (installs over debug, keeps settings)
+adb shell cmd package compile -m speed -f com.jparedes.minimallauncher   # then precompile: smooth from the first swipe
 ```
 
 The phone is reached over **wireless debugging** (`~/Library/Android/sdk/platform-tools/adb`):
@@ -50,6 +52,7 @@ personal content, and delete the image afterwards. Don't put the owner's app lis
 |---|---|
 | `MainActivity.kt` | Everything on the home screen: state, layout layers, app list, letter bar, clock/status line, gestures, favorites, recents, widget area + system widget hosting, settings entry, animations helpers (`enterAnim`, `longPressFirst`, `alignInk`, `fadeEdges`). Palette/type tokens (`Bg`, `Fg`, `Accent` (theme color; `Fg` when no theme), `Dim`, `RowText`, `SmallText`, `TextShadow`, `Grayscale`) are `internal` top-level vals here. |
 | `Settings.kt` | `Look` object (all user settings as Compose state + `load`/`save` to prefs) and the settings screen (long-press the time): opaque, a category list (appearance · home · gestures · permissions) with per-category pages, live background preview, gesture app picker, dim slider, permissions status, `hasUsageAccess()`, two-tap "reset to defaults" (`Look.reset`: keeps favorites, hidden apps, widgets). |
+| `Scenes.kt` | Wallpapers painted in code (dusk, night, dunes, waves, street) for the built-in themes; written to `background.jpg`. Debug: `--es apply_theme builtin:dusk`. |
 | `IconPacks.kt` | Third-party icon packs: finds installed packs, parses `appfilter.xml`, returns a pack's icon for a component. |
 | `NativeWidgets.kt` | Built-in widget pages: agenda (calendar), music (media sessions + seekable progress + drawn controls), weather (Open-Meteo, coarse location). `NativeWidget` enum. |
 | `WidgetHost.kt` | `AppWidgetHost` subclass + host view that detects long-press and swipes on top of other apps' widgets. |

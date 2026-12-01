@@ -127,6 +127,7 @@ internal object Look {
     val TEXT_COLORS = linkedMapOf("white" to 0xFFF7F6F2.toInt(), "cream" to 0xFFF1E4C8.toInt(), "sand" to 0xFFD8C6A3.toInt(), "mint" to 0xFFBFE3CF.toInt(),
         "sky" to 0xFFBCD6F0.toInt(), "pink" to 0xFFF2C6D0.toInt(), "lilac" to 0xFFD5CBF2.toInt(), "ink" to 0xFF161514.toInt())
     var iconPack by mutableStateOf("")      // icon pack package; "" = the apps' own icons
+    var scene by mutableStateOf("")         // painted wallpaper in background.jpg (Scenes.kt); "" = your own photo
     var webSuggest by mutableStateOf(true)  // search: suggestions from Google while typing
 
     // what goes under the time
@@ -160,13 +161,13 @@ internal object Look {
     private fun values(
         bg: String, dim: Int, gray: Boolean, fade: Boolean, gradFrom: Int, gradTo: Int, theme: String,
         iconStyle: Int, iconShape: Int, font: Int, clockStyle: Int, clockSize: Int, textSize: Int, clockTop: Int,
-        blur: Int = 0, textColor: Int = 0, iconPack: String = "",
-    ) = org.json.JSONObject().put("blur", blur).put("textColor", textColor).put("iconPack", iconPack).put("bg", bg).put("bgDim", dim).put("bgGray", gray).put("veilFade", fade).put("gradFrom", gradFrom).put("gradTo", gradTo)
+        blur: Int = 0, textColor: Int = 0, iconPack: String = "", scene: String = "",
+    ) = org.json.JSONObject().put("scene", scene).put("blur", blur).put("textColor", textColor).put("iconPack", iconPack).put("bg", bg).put("bgDim", dim).put("bgGray", gray).put("veilFade", fade).put("gradFrom", gradFrom).put("gradTo", gradTo)
         .put("theme", theme).put("iconStyle", iconStyle).put("iconShape", iconShape).put("font", font)
         .put("clockStyle", clockStyle).put("clockSize", clockSize).put("textSize", textSize).put("clockTop", clockTop).toString()
 
     /** The current look in the same form a theme stores it (so "is this theme on?" is a string compare). */
-    fun snapshot() = values(background, dim, gray, veilFade, gradFrom, gradTo, theme, iconStyle, iconShape, font, clockStyle, clockSize, textSize, clockTop, blur, textColor, iconPack)
+    fun snapshot() = values(background, dim, gray, veilFade, gradFrom, gradTo, theme, iconStyle, iconShape, font, clockStyle, clockSize, textSize, clockTop, blur, textColor, iconPack, scene)
 
     /** Shipped with the app (no photo, so they work anywhere). Names come from [BUILTIN_NAMES]. */
     val BUILTIN_THEMES = listOf(
@@ -180,6 +181,17 @@ internal object Look {
         SavedTheme("builtin:ember", "", values(BG_GRADIENT, 85, true, false, 0, 40, "amber", ICON_COLOR, SHAPE_CIRCLE, 7, 5, 1, 1, 20, textColor = 0xFFF1E4C8.toInt())),
         // forest gradient, sage, gray rounded icons, jetbrains mono, day progress
         SavedTheme("builtin:moss", "", values(BG_GRADIENT, 85, true, false, 150, 90, "sage", ICON_GRAY, SHAPE_ROUNDED, 2, 6, 1, 0, 0)),
+        // painted wallpapers (Scenes.kt): photo background generated on apply
+        // violet dusk over mountains, amber, outline glyphs, urbanist, split clock
+        SavedTheme("builtin:dusk", "", values(BG_PHOTO, 10, false, false, 260, 20, "amber", ICON_THEMED, SHAPE_SYSTEM, 5, 3, 1, 1, 240, scene = "dusk")),
+        // night sky with a trail, gray rounded icons, space grotesk, thin clock
+        SavedTheme("builtin:stars", "", values(BG_PHOTO, 0, true, false, 260, 20, THEME_NONE, ICON_GRAY, SHAPE_ROUNDED, 3, 0, 2, 1, 200, scene = "night", textColor = 0xFFF7F6F2.toInt())),
+        // gray dunes, no icons, montserrat, thin clock
+        SavedTheme("builtin:dunes", "", values(BG_PHOTO, 15, true, false, 260, 20, THEME_NONE, ICON_NONE, SHAPE_SYSTEM, 7, 0, 1, 1, 200, scene = "dunes", textColor = 0xFFF7F6F2.toInt())),
+        // fluid blue waves, lilac glyphs in circles, comfortaa, stacked clock
+        SavedTheme("builtin:waves", "", values(BG_PHOTO, 0, false, false, 260, 20, "lilac", ICON_THEMED, SHAPE_CIRCLE, 9, 5, 1, 1, 200, scene = "waves")),
+        // sunset street, rose glyphs in rounded tiles, outfit, bold clock
+        SavedTheme("builtin:street", "", values(BG_PHOTO, 10, false, false, 260, 20, "rose", ICON_THEMED, SHAPE_ROUNDED, 4, 1, 1, 1, 200, scene = "street")),
     )
     var themes by mutableStateOf(emptyList<SavedTheme>()) // the owner's, in the order they were made
     private var files: java.io.File? = null
@@ -199,7 +211,14 @@ internal object Look {
     fun applyTheme(t: SavedTheme): Boolean {
         val o = org.json.JSONObject(t.values)
         val photo = photoOf(t.id)
-        val withPhoto = o.optString("bg") == BG_PHOTO && photo.exists() && runCatching { photo.copyTo(background(), overwrite = true) }.isSuccess
+        val sceneName = o.optString("scene", "")
+        // ponytail: painting runs on the tap (~0.1–0.3 s once); move off the main thread if it ever feels slow
+        val withPhoto = o.optString("bg") == BG_PHOTO && if (sceneName.isNotEmpty()) runCatching {
+            val dm = android.content.res.Resources.getSystem().displayMetrics
+            val bmp = Scenes.paint(sceneName, dm.widthPixels, dm.heightPixels)
+            background().outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }
+        }.isSuccess else photo.exists() && runCatching { photo.copyTo(background(), overwrite = true) }.isSuccess
+        if (withPhoto) scene = sceneName
         if (o.optString("bg") == BG_PHOTO && !withPhoto) o.put("bg", background) // its photo is gone: keep today's background
         background = o.optString("bg", background); dim = o.optInt("bgDim", dim).coerceIn(DIM_MIN, DIM_MAX); gray = o.optBoolean("bgGray", gray)
         veilFade = o.optBoolean("veilFade", veilFade); gradFrom = o.optInt("gradFrom", gradFrom); gradTo = o.optInt("gradTo", gradTo)
@@ -246,6 +265,7 @@ internal object Look {
         gradDim = p.getInt("gradDim", 0).coerceIn(0, 90)
         textColor = p.getInt("textColor", 0)
         iconPack = p.getString("iconPack", "")!!
+        scene = p.getString("scene", "")!!
         webSuggest = p.getBoolean("webSuggest", true)
         font = p.getInt("font", 0)
         onboarded = p.getBoolean("onboarded", false)
@@ -279,7 +299,7 @@ internal object Look {
         val e = prefs?.edit() ?: return
         e.putString("bg", background).putInt("bgDim", dim).putBoolean("bgGray", gray).putInt("gradFrom", gradFrom).putInt("gradTo", gradTo)
             .putInt("clockSize", clockSize).putInt("clockStyle", clockStyle).putInt("clockTop", clockTop).putInt("textSize", textSize).putBoolean("clock24", clock24).putBoolean("barBottom", barBottom).putBoolean("barLeft", barLeft).putInt("barHaptics", barHaptics).putInt("iconStyle", iconStyle).putInt("iconShape", iconShape).putBoolean("veilFade", veilFade).putInt("font", font).putBoolean("onboarded", onboarded).putString("infoOff", (INFO_ALL - info).joinToString(",")).putString("theme", theme).putBoolean("showRecents", showRecents).putBoolean("showMessages", showMessages).putBoolean("showPreviews", showPreviews).putBoolean("showWidgets", showWidgets).putBoolean("hideStatusBar", hideStatusBar)
-            .putInt("blur", blur).putInt("gradDim", gradDim).putInt("textColor", textColor).putString("iconPack", iconPack).putBoolean("webSuggest", webSuggest)
+            .putInt("blur", blur).putInt("gradDim", gradDim).putInt("textColor", textColor).putString("iconPack", iconPack).putString("scene", scene).putBoolean("webSuggest", webSuggest)
         gestures.forEach { (g, action) -> e.putString("g_$g", action) }
         e.apply()
     }
@@ -518,7 +538,8 @@ private fun Categories(apps: List<App>, resumeTick: Int, open: (SettingsPage) ->
 }
 
 private val BUILTIN_NAMES = mapOf("builtin:night" to R.string.tm_night, "builtin:paper" to R.string.tm_paper, "builtin:tide" to R.string.tm_tide,
-    "builtin:ember" to R.string.tm_ember, "builtin:moss" to R.string.tm_moss)
+    "builtin:ember" to R.string.tm_ember, "builtin:moss" to R.string.tm_moss,
+    "builtin:dusk" to R.string.tm_dusk, "builtin:stars" to R.string.tm_stars, "builtin:dunes" to R.string.tm_dunes, "builtin:waves" to R.string.tm_waves, "builtin:street" to R.string.tm_street)
 
 @Composable
 private fun AppearancePage(set: (() -> Unit) -> Unit, onPickPhoto: () -> Unit, onBackgroundChanged: () -> Unit, background: ImageBitmap?, onThemeApplied: (Boolean) -> Unit) {
@@ -607,7 +628,7 @@ private fun AppearancePage(set: (() -> Unit) -> Unit, onPickPhoto: () -> Unit, o
         Choice(stringResource(R.string.ip_none), Look.iconPack.isEmpty()) { set { Look.iconPack = "" } }
         packs.forEach { (pkg, label) -> Choice(label.lowercase(), Look.iconPack == pkg) { set { Look.iconPack = pkg } } }
     }
-    if (Look.iconStyle == Look.ICON_GRAY || Look.iconStyle == Look.ICON_COLOR) Section(stringResource(R.string.s_icon_shape)) {
+    if (Look.iconStyle != Look.ICON_NONE) Section(stringResource(R.string.s_icon_shape)) {
         listOf(R.string.sh_system, R.string.sh_circle, R.string.sh_rounded).forEachIndexed { i, label ->
             Choice(stringResource(label), Look.iconShape == i) { set { Look.iconShape = i } }
         }

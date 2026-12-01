@@ -233,4 +233,9 @@
     <string name="tm_moss">musgo</string>
     <string name="s_blur_system">este teléfono no puede desenfocar el fondo del sistema. elige “foto…” con la misma imagen para desenfocarla</string>
     <string name="s_blur_photo">para desenfocar una imagen, elige “foto…”</string>
+    <string name="tm_dusk">ocaso</string>
+    <string name="tm_stars">estrellas</string>
+    <string name="tm_dunes">dunas</string>
+    <string name="tm_waves">olas</string>
+    <string name="tm_street">calle</string>
 </resources>
