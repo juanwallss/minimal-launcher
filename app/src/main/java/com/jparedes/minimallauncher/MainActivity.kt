@@ -286,8 +286,9 @@ internal val Grayscale = ColorFilter.colorMatrix(ColorMatrix().apply { setToSatu
 /** App icons: gray by default, original colors with settings → appearance → color icons. */
 internal val IconFilter get() = if (Look.iconStyle == Look.ICON_GRAY || Look.iconStyle == Look.ICON_NONE) Grayscale else null
 /** Dim veil over a photo / wallpaper: even, or (Look.veilFade) light at the top and darkest under the list. */
-internal fun veilBrush(bg: Color): Brush {
-    val a = Look.dim / 100f
+internal fun veilBrush(bg: Color, dim: Int = Look.dim): Brush {
+    val a = dim / 100f
+    if (Look.veilSide) return Brush.horizontalGradient(0f to bg.copy(alpha = maxOf(a, 0.6f)), 0.55f to bg.copy(alpha = maxOf(a, 0.6f) * 0.55f), 1f to bg.copy(alpha = a * 0.2f))
     return if (!Look.veilFade) SolidColor(bg.copy(alpha = a))
     else Brush.verticalGradient(0f to bg.copy(alpha = a * 0.4f), 0.35f to bg.copy(alpha = a * 0.75f), 0.6f to bg.copy(alpha = a), 1f to bg.copy(alpha = maxOf(a, 0.96f)))
 }
@@ -677,7 +678,7 @@ class MainActivity : ComponentActivity() {
             if (Look.background == Look.BG_PHOTO) bgImage?.let {
                 Image(it, null, Modifier.fillMaxSize().blur(Look.blur.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Rectangle), contentScale = ContentScale.Crop, colorFilter = if (Look.gray) Grayscale else null)
             }
-            if (Look.veiled && Look.dim > 0) Box(Modifier.fillMaxSize().background(veilBrush(Bg)))
+            if (Look.veiled && (Look.dim > 0 || Look.veilSide)) Box(Modifier.fillMaxSize().background(veilBrush(Bg)))
             if (Look.background == Look.BG_GRADIENT && Look.gradDim > 0) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = Look.gradDim / 100f)))
             // system wallpaper: the window blurs what's behind it (Android 12+, when the phone allows cross-window blur)
             LaunchedEffect(Look.background, Look.blur) { applyWindowBlur() }

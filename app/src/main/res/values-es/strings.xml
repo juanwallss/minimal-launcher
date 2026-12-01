@@ -238,4 +238,26 @@
     <string name="tm_dunes">dunas</string>
     <string name="tm_waves">olas</string>
     <string name="tm_street">calle</string>
+    <string name="s_bg_browse">explorar…</string>
+    <string name="s_veil_side">más oscuro detrás del texto</string>
+    <string name="wp_title">explorar</string>
+    <string name="wp_search">buscar fondos</string>
+    <string name="wp_loading">cargando…</string>
+    <string name="wp_offline">sin conexión</string>
+    <string name="wp_none">no se encontró nada</string>
+    <string name="wp_drag">desliza de lado para encuadrar</string>
+    <string name="wp_back">volver</string>
+    <string name="wp_use">usar</string>
+    <string name="wp_saving">guardando…</string>
+    <string name="wt_anime">anime</string>
+    <string name="wt_art">ilustración</string>
+    <string name="wt_fantasy">fantasía</string>
+    <string name="wt_nature">naturaleza</string>
+    <string name="wt_landscape">paisajes</string>
+    <string name="wt_city">ciudad</string>
+    <string name="wt_minimal">minimalista</string>
+    <string name="wt_abstract">abstracto</string>
+    <string name="wt_space">espacio</string>
+    <string name="wt_animals">animales</string>
+    <string name="wt_cyberpunk">cyberpunk</string>
 </resources>

@@ -79,6 +79,11 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -120,6 +125,7 @@ internal object Look {
     const val SHAPE_SYSTEM = 0; const val SHAPE_CIRCLE = 1; const val SHAPE_ROUNDED = 2
     var iconShape by mutableIntStateOf(SHAPE_SYSTEM)
     var veilFade by mutableStateOf(false)   // veil lighter at the top, darkest under the list
+    var veilSide by mutableStateOf(false)   // veil strongest on the left (behind the text), light on the right
     const val BLUR_MAX = 40
     var blur by mutableIntStateOf(0)        // dp of blur on the photo / system wallpaper (Android 12+)
     var gradDim by mutableIntStateOf(0)     // gradient background darkened by this % (0–90)
@@ -261,6 +267,7 @@ internal object Look {
         iconStyle = p.getInt("iconStyle", if (p.getBoolean("colorIcons", false)) ICON_COLOR else ICON_GRAY) // old on/off migrated
         iconShape = p.getInt("iconShape", SHAPE_SYSTEM)
         veilFade = p.getBoolean("veilFade", false)
+        veilSide = p.getBoolean("veilSide", false)
         blur = p.getInt("blur", 0).coerceIn(0, BLUR_MAX)
         gradDim = p.getInt("gradDim", 0).coerceIn(0, 90)
         textColor = p.getInt("textColor", 0)
@@ -288,7 +295,7 @@ internal object Look {
     /** Back to defaults: appearance, home, gestures. Keeps favorites, hidden apps and widgets. */
     fun reset(ctx: Context) {
         val e = prefs?.edit() ?: return
-        (listOf("bg", "bgDim", "bgGray", "gradFrom", "gradTo", "clockSize", "clockStyle", "clockTop", "textSize", "clock24", "barBottom", "barLeft", "barHaptics", "font", "colorIcons", "iconStyle", "iconShape", "veilFade", "blur", "gradDim", "textColor", "iconPack", "webSuggest",
+        (listOf("bg", "bgDim", "bgGray", "gradFrom", "gradTo", "clockSize", "clockStyle", "clockTop", "textSize", "clock24", "barBottom", "barLeft", "barHaptics", "font", "colorIcons", "iconStyle", "iconShape", "veilFade", "veilSide", "blur", "gradDim", "textColor", "iconPack", "webSuggest",
             "info", "infoOff", "theme", "showRecents", "showMessages", "showPreviews", "showWidgets", "hideStatusBar") + GESTURE_DEFAULTS.keys.map { "g_$it" })
             .forEach { e.remove(it) }
         e.commit()
@@ -298,7 +305,7 @@ internal object Look {
     fun save() {
         val e = prefs?.edit() ?: return
         e.putString("bg", background).putInt("bgDim", dim).putBoolean("bgGray", gray).putInt("gradFrom", gradFrom).putInt("gradTo", gradTo)
-            .putInt("clockSize", clockSize).putInt("clockStyle", clockStyle).putInt("clockTop", clockTop).putInt("textSize", textSize).putBoolean("clock24", clock24).putBoolean("barBottom", barBottom).putBoolean("barLeft", barLeft).putInt("barHaptics", barHaptics).putInt("iconStyle", iconStyle).putInt("iconShape", iconShape).putBoolean("veilFade", veilFade).putInt("font", font).putBoolean("onboarded", onboarded).putString("infoOff", (INFO_ALL - info).joinToString(",")).putString("theme", theme).putBoolean("showRecents", showRecents).putBoolean("showMessages", showMessages).putBoolean("showPreviews", showPreviews).putBoolean("showWidgets", showWidgets).putBoolean("hideStatusBar", hideStatusBar)
+            .putInt("clockSize", clockSize).putInt("clockStyle", clockStyle).putInt("clockTop", clockTop).putInt("textSize", textSize).putBoolean("clock24", clock24).putBoolean("barBottom", barBottom).putBoolean("barLeft", barLeft).putInt("barHaptics", barHaptics).putInt("iconStyle", iconStyle).putInt("iconShape", iconShape).putBoolean("veilFade", veilFade).putBoolean("veilSide", veilSide).putInt("font", font).putBoolean("onboarded", onboarded).putString("infoOff", (INFO_ALL - info).joinToString(",")).putString("theme", theme).putBoolean("showRecents", showRecents).putBoolean("showMessages", showMessages).putBoolean("showPreviews", showPreviews).putBoolean("showWidgets", showWidgets).putBoolean("hideStatusBar", hideStatusBar)
             .putInt("blur", blur).putInt("gradDim", gradDim).putInt("textColor", textColor).putString("iconPack", iconPack).putString("scene", scene).putBoolean("webSuggest", webSuggest)
         gestures.forEach { (g, action) -> e.putString("g_$g", action) }
         e.apply()
@@ -411,6 +418,7 @@ fun SettingsScreen(
     val ctx = LocalContext.current
     var page by remember { mutableStateOf<SettingsPage?>(null) }
     var pickingAppFor by remember { mutableStateOf<String?>(null) }
+    var browsing by remember { mutableStateOf(false) } // wallpaper browser open
     BackHandler(enabled = page != null || pickingAppFor != null) {
         if (pickingAppFor != null) pickingAppFor = null else page = null
     }
@@ -418,6 +426,7 @@ fun SettingsScreen(
     // the settings page keeps the default text colors (a light custom color would vanish on its light background)
     androidx.compose.runtime.CompositionLocalProvider(LocalPlainText provides true) {
     Box(Modifier.fillMaxSize().background(Bg)) {
+        if (browsing) { WallpaperBrowser(onClose = { browsing = false }, onUsed = { browsing = false; onThemeApplied(true) }); return@Box }
         pickingAppFor?.let { g ->
             AppPicker(apps, onPick = { app -> set { Look.gestures[g] = "app:${app.id}" }; pickingAppFor = null }, onCancel = { pickingAppFor = null })
             return@Box
@@ -468,7 +477,7 @@ fun SettingsScreen(
                         BasicText(stringResource(p.title), style = RowText.copy(fontSize = 34.sp, fontWeight = FontWeight.Thin))
                     }
                     when (p) {
-                        SettingsPage.APPEARANCE -> AppearancePage(::set, onPickPhoto, onBackgroundChanged, background, onThemeApplied)
+                        SettingsPage.APPEARANCE -> AppearancePage(::set, onPickPhoto, onBackgroundChanged, background, onThemeApplied) { browsing = true }
                         SettingsPage.HOME -> HomePage(::set)
                         SettingsPage.GESTURES -> GesturesPage(::set, apps) { pickingAppFor = it }
                         SettingsPage.PERMISSIONS -> PermissionsPage(resumeTick)
@@ -542,7 +551,7 @@ private val BUILTIN_NAMES = mapOf("builtin:night" to R.string.tm_night, "builtin
     "builtin:dusk" to R.string.tm_dusk, "builtin:stars" to R.string.tm_stars, "builtin:dunes" to R.string.tm_dunes, "builtin:waves" to R.string.tm_waves, "builtin:street" to R.string.tm_street)
 
 @Composable
-private fun AppearancePage(set: (() -> Unit) -> Unit, onPickPhoto: () -> Unit, onBackgroundChanged: () -> Unit, background: ImageBitmap?, onThemeApplied: (Boolean) -> Unit) {
+private fun AppearancePage(set: (() -> Unit) -> Unit, onPickPhoto: () -> Unit, onBackgroundChanged: () -> Unit, background: ImageBitmap?, onThemeApplied: (Boolean) -> Unit, onBrowse: () -> Unit) {
     val sizes = listOf(R.string.s_small, R.string.s_medium, R.string.s_large).map { stringResource(it) }
     Preview(background)
     ThemesSection(onThemeApplied)
@@ -551,6 +560,8 @@ private fun AppearancePage(set: (() -> Unit) -> Unit, onPickPhoto: () -> Unit, o
         Choice(stringResource(R.string.s_bg_system), Look.background == Look.BG_SYSTEM) { set { Look.background = Look.BG_SYSTEM }; onBackgroundChanged() }
         // tapping "photo…" always opens the picker, so it doubles as "change photo"
         Choice(stringResource(R.string.s_bg_photo), Look.background == Look.BG_PHOTO, onClick = onPickPhoto)
+        // wallpapers from the internet (Wallhaven), chosen in a grid
+        Choice(stringResource(R.string.s_bg_browse), false, onClick = onBrowse)
         Choice(stringResource(R.string.s_bg_gradient), Look.background == Look.BG_GRADIENT) { set { Look.background = Look.BG_GRADIENT }; onBackgroundChanged() }
     }
     if (Look.background == Look.BG_GRADIENT) {
@@ -584,6 +595,8 @@ private fun AppearancePage(set: (() -> Unit) -> Unit, onPickPhoto: () -> Unit, o
         BasicText(stringResource(if (Look.background == Look.BG_SYSTEM) R.string.s_blur_system else R.string.s_blur_photo), Modifier.padding(top = 20.dp, start = 4.dp), style = SmallText.copy(fontSize = 13.sp))
     if (Look.veiled) Card(Modifier.padding(top = 20.dp), rows = listOfNotNull(
         { Toggle(stringResource(R.string.s_fade), Look.veilFade) { v -> set { Look.veilFade = v } } },
+        // darker on the left, where the clock and the list sit; the picture stays clear on the right
+        { Toggle(stringResource(R.string.s_veil_side), Look.veilSide) { v -> set { Look.veilSide = v } } },
         if (Look.background == Look.BG_PHOTO) ({ Toggle(stringResource(R.string.s_gray), Look.gray) { v -> set { Look.gray = v } } }) else null,
     ))
     Section(stringResource(R.string.s_clock_style)) {
@@ -705,7 +718,7 @@ private fun Preview(background: ImageBitmap?) {
         if (Look.background == Look.BG_PHOTO && background != null) {
             Image(background, null, Modifier.fillMaxSize().blur((Look.blur * 0.55f).dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Rectangle), contentScale = ContentScale.Crop, colorFilter = if (Look.gray) Grayscale else null)
         }
-        if (Look.veiled && Look.dim > 0) Box(Modifier.fillMaxSize().background(veilBrush(bg)))
+        if (Look.veiled && (Look.dim > 0 || Look.veilSide)) Box(Modifier.fillMaxSize().background(veilBrush(bg)))
         if (Look.background == Look.BG_GRADIENT && Look.gradDim > 0) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = Look.gradDim / 100f)))
         val now = remember { java.time.LocalDateTime.now() }
         androidx.compose.runtime.CompositionLocalProvider(LocalPlainText provides false) {
@@ -953,4 +966,146 @@ fun Context.hasUsageAccess(): Boolean {
         @Suppress("DEPRECATION") ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), packageName)
     }
     return mode == AppOpsManager.MODE_ALLOWED
+}
+
+// ---- Wallpaper browser (settings → background → explore…): Wallhaven, portrait only, 2-column grid, preview with framing.
+
+private val WALL_TOPICS = listOf(
+    "digital art" to R.string.wt_art, "anime" to R.string.wt_anime, "fantasy art" to R.string.wt_fantasy,
+    "nature" to R.string.wt_nature, "landscape" to R.string.wt_landscape, "city" to R.string.wt_city, "minimalism" to R.string.wt_minimal,
+    "abstract" to R.string.wt_abstract, "space" to R.string.wt_space, "animals" to R.string.wt_animals, "cyberpunk" to R.string.wt_cyberpunk,
+)
+
+@Composable
+private fun WallThumb(url: String, modifier: Modifier) {
+    val img by androidx.compose.runtime.produceState(Wallpapers.cachedThumb(url), url) {
+        if (value == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Wallpapers.thumb(url) }
+    }
+    Box(modifier.background(Fg.copy(alpha = 0.06f))) {
+        img?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+    }
+}
+
+@Composable
+internal fun WallpaperBrowser(onClose: () -> Unit, onUsed: () -> Unit) {
+    var query by remember { mutableStateOf("") }   // what's typed
+    var topic by remember { mutableStateOf(WALL_TOPICS[0].first) } // what's loaded (a topic or a typed search)
+    var walls by remember { mutableStateOf(emptyList<Wallpapers.Wall>()) }
+    var page by remember { mutableStateOf(0) }
+    var last by remember { mutableStateOf(1) }
+    var loading by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    var chosen by remember { mutableStateOf<Wallpapers.Wall?>(null) }
+    val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+
+    fun load(next: Boolean) {
+        if (loading || next && page >= last) return
+        loading = true; failed = false
+        val p = if (next) page + 1 else 1
+        val t = topic
+        scope.launch {
+            val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { Wallpapers.search(t, p) }.getOrNull() }
+            if (t == topic) {
+                if (r == null) failed = true
+                else { walls = if (p == 1) r.walls else (walls + r.walls).distinctBy { it.id }; page = p; last = r.last }
+            }
+            loading = false
+        }
+    }
+    LaunchedEffect(topic) { walls = emptyList(); page = 0; last = 1; loading = false; grid.scrollToItem(0); load(false) }
+    // near the end: next page
+    LaunchedEffect(grid) {
+        androidx.compose.runtime.snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+            .collect { if (walls.isNotEmpty() && it >= walls.size - 6) load(true) }
+    }
+    BackHandler { if (chosen != null) chosen = null else onClose() }
+
+    chosen?.let { w -> WallPreview(w, onBack = { chosen = null }, onUsed = onUsed); return }
+
+    Column(Modifier.fillMaxSize().background(Bg).windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 20.dp)) {
+        Row(Modifier.padding(top = 20.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            BasicText("‹", Modifier.clickable(interactionSource = null, indication = null, onClick = onClose).padding(end = 14.dp, bottom = 4.dp),
+                style = RowText.copy(fontSize = 34.sp, fontWeight = FontWeight.Thin))
+            BasicText(stringResource(R.string.wp_title), style = RowText.copy(fontSize = 34.sp, fontWeight = FontWeight.Thin))
+        }
+        BasicTextField(
+            query, { query = it },
+            Modifier.fillMaxWidth().clip(CircleShape).background(Fg.copy(alpha = 0.06f)).padding(horizontal = 18.dp, vertical = 12.dp),
+            textStyle = RowText.copy(fontSize = 17.sp), singleLine = true, cursorBrush = androidx.compose.ui.graphics.SolidColor(Fg),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { if (query.isNotBlank()) topic = query.trim() }),
+            decorationBox = { inner -> Box { if (query.isEmpty()) BasicText(stringResource(R.string.wp_search), style = RowText.copy(fontSize = 17.sp, color = Dim)); inner() } },
+        )
+        Row(Modifier.padding(vertical = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            WALL_TOPICS.forEach { (q, label) -> Choice(stringResource(label), topic == q) { query = ""; topic = q } }
+        }
+        Box(Modifier.weight(1f)) {
+            androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                androidx.compose.foundation.lazy.grid.GridCells.Fixed(2), Modifier.fillMaxSize(), grid,
+                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp),
+            ) {
+                items(walls.size, key = { walls[it].id }) { i ->
+                    val w = walls[i]
+                    WallThumb(w.thumb, Modifier.fillMaxWidth().aspectRatio(0.6f).clip(RoundedCornerShape(18.dp))
+                        .clickable(interactionSource = null, indication = null) { chosen = w })
+                }
+            }
+            val note = when {
+                failed && walls.isEmpty() -> R.string.wp_offline
+                loading && walls.isEmpty() -> R.string.wp_loading
+                !loading && walls.isEmpty() && page > 0 -> R.string.wp_none
+                else -> null
+            }
+            note?.let { BasicText(stringResource(it), Modifier.align(Alignment.TopCenter).padding(top = 40.dp), style = SmallText) }
+        }
+    }
+}
+
+/** Full picture behind a sample clock; drag sideways to choose the part that shows, then "use". */
+@Composable
+private fun WallPreview(w: Wallpapers.Wall, onBack: () -> Unit, onUsed: () -> Unit) {
+    val ctx = LocalContext.current
+    val targetH = ctx.resources.displayMetrics.heightPixels
+    val thumb = remember(w.id) { Wallpapers.cachedThumb(w.thumb) }
+    val full by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, w.id) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Wallpapers.full(w.full, targetH) }
+    }
+    var bias by remember(w.id) { mutableStateOf(0f) }
+    var saving by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    Box(Modifier.fillMaxSize().background(Color.Black)
+        .pointerInput(w.id) { detectHorizontalDragGestures { ch, dx -> ch.consume(); bias = (bias - dx / size.width * 2.5f).coerceIn(-1f, 1f) } }) {
+        val img = full?.asImageBitmap() ?: thumb
+        img?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = androidx.compose.ui.BiasAlignment(bias, 0f)) }
+        // as it will look: a picked wallpaper keeps at most 35 % dim, so the picture stays visible
+        Box(Modifier.fillMaxSize().background(run { val side = Look.veilSide; Look.veilSide = true; veilBrush(Bg, minOf(Look.dim, 35)).also { Look.veilSide = side } }))
+        // sample clock where the home screen puts it
+        val now = remember { java.time.LocalDateTime.now() }
+        Column(Modifier.align(Alignment.CenterStart).padding(start = 36.dp, bottom = 120.dp)) {
+            BasicText(now.format(java.time.format.DateTimeFormatter.ofPattern(Look.timePattern())).lowercase(), style = RowText.copy(color = Accent, fontSize = Look.clockSp.sp, fontWeight = FontWeight.Thin))
+            BasicText(now.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM")).lowercase(), style = SmallText)
+        }
+        Column(
+            Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = 28.dp)
+                .clip(RoundedCornerShape(28.dp)).background(Bg.copy(alpha = 0.82f)).padding(horizontal = 18.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            BasicText(stringResource(if (full == null) R.string.wp_loading else R.string.wp_drag), Modifier.padding(bottom = 14.dp), style = SmallText)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Choice(stringResource(R.string.wp_back), false, onClick = onBack)
+                Choice(stringResource(if (saving) R.string.wp_saving else R.string.wp_use), full != null) {
+                    val bmp = full ?: return@Choice
+                    if (saving) return@Choice
+                    saving = true
+                    scope.launch {
+                        val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Wallpapers.saveAsBackground(ctx, bmp, bias) }
+                        saving = false
+                        if (ok) { Look.background = Look.BG_PHOTO; Look.scene = ""; Look.gray = false; Look.dim = minOf(Look.dim, 35); Look.veilSide = true; Look.save(); onUsed() }
+                    }
+                }
+            }
+        }
+    }
 }

@@ -37,7 +37,7 @@ Para volver a tu launcher anterior: Ajustes → Aplicaciones → Aplicaciones pr
 - **Mini reproductor** cuando suena música.
 - **Carpetas** entre los favoritos, **reordenar** favoritos arrastrando, **renombrar** apps y ponerles una foto como icono.
 - **Atajos** de cada app (desliza a la derecha o mantén pulsada), apps del **perfil de trabajo / Private space / apps duplicadas**.
-- **Paquetes de iconos** instalados, **color de letras**, **desenfoque** y oscurecido opcional del fondo, 5 **temas** incluidos.
+- **Paquetes de iconos** instalados, **color de letras**, **desenfoque** y oscurecido opcional del fondo, 10 **temas** incluidos y un **explorador de fondos** (Wallhaven) con encuadre.
 - **Copia de seguridad** de los ajustes en un archivo (ajustes → inicio).
 - **Recientes**, **apps ocultas**, fondo propio (foto en blanco y negro o el del sistema), widgets opcionales y barra de estado opcional.
 
@@ -76,7 +76,7 @@ Cada uno activa una sola función; sin ellos el launcher funciona igual. Se pued
 
 En Samsung, si un ajuste sale como restringido: Ajustes → Aplicaciones → Minimal → ⋮ → *Permitir ajustes restringidos*.
 
-**Privacidad**: no hay cuentas, anuncios ni analíticas. Las conexiones a internet son el clima ([Open-Meteo](https://open-meteo.com), con tu ubicación aproximada) y, si está activado (ajustes → inicio), las sugerencias de búsqueda de Google con lo que escribes en el buscador. Los mensajes y notificaciones se quedan en memoria, nunca se guardan ni se envían.
+**Privacidad**: no hay cuentas, anuncios ni analíticas. Las conexiones a internet son el clima ([Open-Meteo](https://open-meteo.com), con tu ubicación aproximada) ; si está activado (ajustes → inicio), las sugerencias de búsqueda de Google con lo que escribes en el buscador; y, al usar ajustes → apariencia → fondo → explorar, las búsquedas e imágenes de [Wallhaven](https://wallhaven.cc). Los mensajes y notificaciones se quedan en memoria, nunca se guardan ni se envían.
 
 ## Compilar
 
