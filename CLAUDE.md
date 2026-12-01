@@ -8,8 +8,9 @@ Guidance for Claude Code sessions working on this repo.
 Built for and installed on the owner's Samsung Galaxy (One UI, gesture navigation). The owner
 speaks **Spanish** — reply in Spanish. Their phone UI is in **English**, so the launcher shows English there.
 
-Look: near-black / warm off-white (follows the system dark/light mode), thin **Jost** type, lowercase labels
-(app names capitalized), grayscale icons, no chrome. Keep every addition in that style: small text options
+Look: near-black / warm off-white (follows the system dark/light mode), thin type (Jost by default), lowercase labels
+(app names capitalized), grayscale icons by default, no chrome. Themes, painted/online wallpapers, icon styles and
+text color are all opt-in on top of that. Keep every addition in that style: small text options
 (`favorito · info · ocultar`) instead of buttons/dialogs, hand-drawn thin icons on `Canvas` (no icon library),
 subtle animations. Avoid adding dependencies — the app uses only `activity-compose` + `compose-foundation`.
 
@@ -50,8 +51,8 @@ personal content, and delete the image afterwards. Don't put the owner's app lis
 
 | File | What's in it |
 |---|---|
-| `MainActivity.kt` | Everything on the home screen: state, layout layers, app list, letter bar, clock/status line, gestures, favorites, recents, widget area + system widget hosting, settings entry, animations helpers (`enterAnim`, `longPressFirst`, `alignInk`, `fadeEdges`). Palette/type tokens (`Bg`, `Fg`, `Accent` (theme color; `Fg` when no theme), `Dim`, `RowText`, `SmallText`, `TextShadow`, `Grayscale`) are `internal` top-level vals here. |
-| `Settings.kt` | `Look` object (all user settings as Compose state + `load`/`save` to prefs) and the settings screen (long-press the time): opaque, a category list (appearance · home · gestures · permissions) with per-category pages, live background preview, gesture app picker, dim slider, permissions status, `hasUsageAccess()`, two-tap "reset to defaults" (`Look.reset`: keeps favorites, hidden apps, widgets). |
+| `MainActivity.kt` | Everything on the home screen: state, layout layers, app list (all profiles via `LauncherApps`), letter bar, clock/status line, gestures, favorites (drag to reorder) + folders, app menu (shortcuts, rename, custom icon), notification rows (`swipeActions`, `NotificationCard`), recents, headphones music row, search (accent-folded, web + suggestions), icons (`iconOf`: styles, shapes, glyph tiles, icon packs, profile badges), widget area + system widget hosting, settings entry, animations helpers (`longPressFirst`, `alignInk`, `fadeEdges`). Palette/type tokens (`Bg`, `Fg`, `Accent` (theme color; `Fg` when no theme), `Dim`, `RowText`, `SmallText`, `TextShadow`, `Grayscale`) are `internal` top-level vals here. |
+| `Settings.kt` | `Look` object (all user settings as Compose state + `load`/`save` to prefs; saved/built-in themes) and the settings screen (long-press the time): opaque, a category list (appearance · home · gestures · permissions) with per-category pages, live background preview, themes, icon packs, text color, blur/dim, phone wallpaper (home/lock via `WallpaperManager`), backup export/import, gesture app picker, permissions status, `hasUsageAccess()`, two-tap "reset to defaults" (`Look.reset`: keeps favorites, hidden apps, widgets), and the wallpaper browser UI at the end. |
 | `Wallpapers.kt` | Wallhaven client (portrait, SFW, people/suggestive tags excluded), thumbnail cache, crop-to-screen save. The browser UI (`WallpaperBrowser`) is at the end of `Settings.kt`. |
 | `Scenes.kt` | Wallpapers painted in code (dusk, night, dunes, waves, street) for the built-in themes; written to `background.jpg`. Debug: `--es apply_theme builtin:dusk`. |
 | `IconPacks.kt` | Third-party icon packs: finds installed packs, parses `appfilter.xml`, returns a pack's icon for a component. |
@@ -59,9 +60,9 @@ personal content, and delete the image afterwards. Don't put the owner's app lis
 | `WidgetHost.kt` | `AppWidgetHost` subclass + host view that detects long-press and swipes on top of other apps' widgets. |
 | `LockService.kt` | Accessibility service used only for double-tap-to-lock (`GLOBAL_ACTION_LOCK_SCREEN`). |
 | `NotificationDots.kt` | Notification listener: which packages have notifications (dots, `• n` count), plus in-memory chat `Message`s (reply action, app actions, system smart replies from `Ranking`) and `reply`/`send` helpers — also grants media-session access for the music widget. |
-| `MessageCard.kt` | Home-view card for the newest chat notification: actions, suggested replies, free reply field. Debug: `--ez msg_test true` shows a fake chat. |
+| `MessageCard.kt` | Home-view card for the newest chat notification (non-favorite apps), `NotificationCard` (a favorite's notification opened in its row) and the shared `ReplyField`. Debug: `--ez msg_test true` shows a fake chat. |
 | `Clocks.kt` | `ClockStyle` + `ClockFace`: thin, bold, day, split, analog, stacked, day progress, binary, rings, orbit, dots, horizon (`timeBelow` = no digits, time goes to the line under it). Debug extras: `--ei clock_style N`, `--es theme sea`, `--ez bar_left true`. |
-| `Onboarding.kt` | First-run intro (welcome · make it home via `RoleManager` · how it works · optional permissions). Shown while `Look.onboarded` is false. Debug: `--ez onboarding true`. |
+| `Onboarding.kt` | First-run intro (welcome · make it home via `RoleManager` · how it works · optional permissions). Shown while `Look.onboarded` is false. Debug: `--ez onboarding true` shows it, `false` skips it. |
 | `res/values/strings.xml` + `values-es/` | **Every visible string**, English base + Spanish. Add new strings to both. |
 | `res/values/themes.xml` | Transparent window theme — see gotchas. |
 
@@ -70,7 +71,7 @@ personal content, and delete the image afterwards. Don't put the owner's app lis
 All in `SharedPreferences("launcher")`: `favOrder` (ordered favorites), `hidden`, `pages` (widget area, see below),
 `recent` (launcher-opened history), `recentClearedAt` / `rd:<pkg>` (recents clearing cut-offs), `weather` (cached
 JSON), `lastPlayer`, and the `Look` keys (`bg`, `bgDim` 80–98, `bgGray`, `clockSize`, `textSize`, `clock24`,
-`barBottom`, `barLeft`, `barHaptics` (0–3), `onboarded`, `font` (index in `FONTS`: jost, fraunces, jetbrains mono, space grotesk, outfit, urbanist, manrope, montserrat, raleway, comfortaa — `Thin` returns the chosen one), `infoOff` (comma list of what's hidden under the time — stored as OFF so new items appear by default; old `info` key migrated), `theme` (none|wall|amber|sage|sea|rose|lilac), `showRecents`, `showMessages`, `showWidgets`, `hideStatusBar` (default true), `blur` (dp, 0–40), `textColor` (ARGB, 0 = auto; off inside settings via `LocalPlainText`), `iconPack` (package; `IconPacks.kt` reads its appfilter), `webSuggest` (Google suggestions while searching), `g_<gesture>`). Photo background is copied to `filesDir/background.jpg`. Saved themes: `themes` (JSON list of id · name · `Look.snapshot()` values); each theme with a photo keeps its own copy in `filesDir/themes/<id>.jpg`; built-in ones live in `Look.BUILTIN_THEMES`.
+`barBottom`, `barLeft`, `barHaptics` (0–3), `onboarded`, `font` (index in `FONTS`: jost, fraunces, jetbrains mono, space grotesk, outfit, urbanist, manrope, montserrat, raleway, comfortaa — `Thin` returns the chosen one), `infoOff` (comma list of what's hidden under the time — stored as OFF so new items appear by default; old `info` key migrated), `theme` (none|wall|amber|sage|sea|rose|lilac), `showRecents`, `showMessages`, `showWidgets`, `hideStatusBar` (default true), `blur` (dp, 0–40), `textColor` (ARGB, 0 = auto; off inside settings via `LocalPlainText`), `iconPack` (package; `IconPacks.kt` reads its appfilter), `webSuggest` (Google suggestions while searching), `musicOnHeadphones`, `veilSide` (veil strongest behind the text), `gradDim` (gradient darkening), `scene` (painted wallpaper in use), `name:<appId>` (custom names), `lastPlayer`, `g_<gesture>`). Photo background is copied to `filesDir/background.jpg`. Saved themes: `themes` (JSON list of id · name · `Look.snapshot()` values); each theme with a photo keeps its own copy in `filesDir/themes/<id>.jpg`; built-in ones live in `Look.BUILTIN_THEMES`.
 
 Folders: `folders` (JSON `{id: {name, apps:[ids]}}`), listed in `favOrder` as `folder:<id>`. Custom names: `name:<appId>`.
 Custom icons: `filesDir/icons/<sanitized id>.png`. Apps from other profiles (work, Private space, dual apps) have ids
@@ -102,7 +103,9 @@ Gesture actions: `none|lock|notifications|search|camera|torch|app:<pkg>/<activit
 - Commit after each change (`git -c user.name="Juan Paredes" commit`), messages in English, one line + body.
 - Prefer small, surgical edits; the owner tests on-device and iterates fast.
 - README.md (Spanish) documents gestures/permissions for the owner; update it when user-facing behavior changes
-  significantly. Screenshots in `docs/` must not show personal data — take them on the `Medium_Phone` emulator with sample apps.
+  significantly. Screenshots in `docs/` must not show personal data — take them on the `Medium_Phone` emulator with sample apps
+  (450 px wide). Recipe: debug build, seed `favOrder` / `folders` / `hidden` in `shared_prefs/launcher.xml` with
+  `run-as`, hide the emulator's dev apps, SystemUI demo mode for a clean status bar, `--es apply_theme builtin:<id>`.
 
 ## Releases
 

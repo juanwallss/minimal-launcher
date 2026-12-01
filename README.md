@@ -1,18 +1,18 @@
 # Minimal
 
-Launcher de Android minimalista: un reloj, una barra de letras y nada más. Tipografía fina, iconos en gris, sin cajón de apps ni anuncios.
+Launcher de Android minimalista: un reloj, una barra de letras y tus apps. Tipografía fina, sin cajón de apps ni anuncios, con temas, fondos y notificaciones que puedes responder desde el inicio.
 
 <p>
-  <img src="docs/home.png" width="190" alt="Inicio: reloj, favoritos y barra de letras">
-  <img src="docs/letter.png" width="190" alt="Apps filtradas por la letra c">
-  <img src="docs/search.png" width="190" alt="Búsqueda">
-  <img src="docs/menu.png" width="190" alt="Menú de una app">
+  <img src="docs/home.png" width="190" alt="Inicio con el tema olas: reloj apilado, favoritos con iconos en círculos, una carpeta">
+  <img src="docs/folder.png" width="190" alt="Carpeta abierta entre los favoritos">
+  <img src="docs/menu.png" width="190" alt="Menú de una app: atajos y opciones">
+  <img src="docs/letter.png" width="190" alt="Apps de la letra c, centradas">
 </p>
 <p>
-  <img src="docs/dark_analog.png" width="190" alt="Modo oscuro, reloj analógico, tema mar">
-  <img src="docs/dark_stack.png" width="190" alt="Reloj apilado, fuente Fraunces, tema ámbar">
-  <img src="docs/light_progress.png" width="190" alt="Progreso del día, fuente Space Grotesk, tema rosa">
-  <img src="docs/light_binary.png" width="190" alt="Reloj binario, fuente JetBrains Mono, tema salvia">
+  <img src="docs/theme_dusk.png" width="190" alt="Tema ocaso: montañas, reloj partido">
+  <img src="docs/theme_street.png" width="190" alt="Tema calle: atardecer, iconos en pastillas rosas">
+  <img src="docs/theme_stars.png" width="190" alt="Tema estrellas: cielo nocturno, reloj fino">
+  <img src="docs/theme_paper.png" width="190" alt="Tema papel: sin fondo, reloj día, fuente Fraunces">
 </p>
 
 ## Descargar e instalar
@@ -30,14 +30,16 @@ Para volver a tu launcher anterior: Ajustes → Aplicaciones → Aplicaciones pr
 
 - **Barra de letras** a la derecha, izquierda (zurdos) o abajo, con burbuja y vibración ajustable. La **★** arriba muestra tus favoritos.
 - **12 estilos de reloj**: fino, grueso, día, partido, analógico, apilado, progreso del día, binario y cuatro abstractos (anillos, órbita, puntos, horizonte).
-- **4 fuentes**: Jost, Fraunces, JetBrains Mono y Space Grotesk.
-- **Temas**: un color de acento (ámbar, salvia, mar, rosa, lila) o tomado de tu fondo de pantalla. Sigue el modo claro/oscuro del sistema.
+- **10 fuentes**: Jost, Fraunces, JetBrains Mono, Space Grotesk, Outfit, Urbanist, Manrope, Montserrat, Raleway y Comfortaa.
+- **Temas**: 10 incluidos (5 con fondos dibujados: ocaso, estrellas, dunas, olas y calle) y los tuyos, guardados con un toque. Color de acento (ámbar, salvia, mar, rosa, lila o del fondo), **color de letras**, y sigue el modo claro/oscuro del sistema.
+- **Fondos**: ninguno, el del sistema, una foto, un degradado o el **explorador de fondos** (Wallhaven) con encuadre. Desenfoque, oscurecido opcional, "más oscuro detrás del texto", y la opción de ponerlo también como fondo de inicio y bloqueo del teléfono.
+- **Iconos**: gris, color, temáticos (en pastilla del color del tema) o ninguno; forma círculo o redondeada; **paquetes de iconos** instalados; foto propia por app.
 - **Bajo la hora**, lo que elijas: fecha, clima, modo de sonido, wifi/datos, batería, próxima alarma, próximo evento, notificaciones.
-- **Responder mensajes desde el inicio** (WhatsApp, Telegram, SMS…) con respuestas sugeridas.
-- **Mini reproductor** cuando suena música.
-- **Carpetas** entre los favoritos, **reordenar** favoritos arrastrando, **renombrar** apps y ponerles una foto como icono.
+- **Notificaciones en cada app**: bajo su nombre; desliza a la izquierda para descartar, toca para abrir la conversación y **responder desde el inicio** (WhatsApp, Telegram, SMS…) con respuestas sugeridas.
+- **Mini reproductor** cuando suena música, y tus **apps de música** al conectar audífonos.
+- **Carpetas** entre los favoritos, **reordenar** favoritos arrastrando, **renombrar** apps.
 - **Atajos** de cada app (desliza a la derecha o mantén pulsada), apps del **perfil de trabajo / Private space / apps duplicadas**.
-- **Paquetes de iconos** instalados, **color de letras**, **desenfoque** y oscurecido opcional del fondo, 10 **temas** incluidos y un **explorador de fondos** (Wallhaven) con encuadre.
+- **Búsqueda** sin acentos, en la web y con sugerencias (opcional).
 - **Copia de seguridad** de los ajustes en un archivo (ajustes → inicio).
 - **Recientes**, **apps ocultas**, fondo propio (foto en blanco y negro o el del sistema), widgets opcionales y barra de estado opcional.
 
@@ -51,15 +53,17 @@ Para volver a tu launcher anterior: Ajustes → Aplicaciones → Aplicaciones pr
 | **Deslizar hacia abajo** | Panel de notificaciones |
 | **Doble toque** | Bloquear la pantalla |
 | Tocar la **hora** / la **fecha** | Alarmas / calendario |
-| **Mantener pulsada** una app | `favorito · info · ocultar · desinstalar` |
+| **Deslizar a la derecha** una app | Su notificación para responder, o sus atajos |
+| **Mantener pulsada** una app | Atajos y `favorito · mover · carpeta · renombrar · icono · info · ocultar · desinstalar` |
 | **Mantener pulsada** la hora | Ajustes del launcher |
 | **Atrás** o **Inicio** | Vuelve a la vista limpia |
 
 Los gestos se pueden cambiar en ajustes → gestos.
 
 <p>
+  <img src="docs/search.png" width="190" alt="Búsqueda con resultado en la web">
+  <img src="docs/settings.png" width="190" alt="Ajustes de apariencia: temas, fondo, reloj">
   <img src="docs/onboarding.png" width="190" alt="Introducción: cómo se usa">
-  <img src="docs/settings.png" width="190" alt="Ajustes de apariencia">
 </p>
 
 ## Permisos (todos opcionales)
@@ -76,7 +80,7 @@ Cada uno activa una sola función; sin ellos el launcher funciona igual. Se pued
 
 En Samsung, si un ajuste sale como restringido: Ajustes → Aplicaciones → Minimal → ⋮ → *Permitir ajustes restringidos*.
 
-**Privacidad**: no hay cuentas, anuncios ni analíticas. Las conexiones a internet son el clima ([Open-Meteo](https://open-meteo.com), con tu ubicación aproximada) ; si está activado (ajustes → inicio), las sugerencias de búsqueda de Google con lo que escribes en el buscador; y, al usar ajustes → apariencia → fondo → explorar, las búsquedas e imágenes de [Wallhaven](https://wallhaven.cc). Los mensajes y notificaciones se quedan en memoria, nunca se guardan ni se envían.
+**Privacidad**: no hay cuentas, anuncios ni analíticas. Las conexiones a internet son el clima ([Open-Meteo](https://open-meteo.com), con tu ubicación aproximada); si está activado (ajustes → inicio), las sugerencias de búsqueda de Google con lo que escribes en el buscador; y al usar ajustes → apariencia → fondo → explorar, las búsquedas e imágenes de [Wallhaven](https://wallhaven.cc). Los mensajes y notificaciones se quedan en memoria, nunca se guardan ni se envían.
 
 ## Compilar
 
@@ -105,4 +109,4 @@ Código bajo [MIT](LICENSE).
 
 ## Créditos
 
-Fuentes bajo SIL Open Font License: [Jost](https://github.com/indestructible-type/Jost) ([licencia](FONT-LICENSE-Jost.txt)), [Fraunces](https://github.com/undercasetype/Fraunces) ([licencia](FONT-LICENSE-Fraunces.txt)), [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) ([licencia](FONT-LICENSE-JetBrainsMono.txt)), [Space Grotesk](https://github.com/floriankarsten/space-grotesk) ([licencia](FONT-LICENSE-SpaceGrotesk.txt)). Clima de [Open-Meteo](https://open-meteo.com).
+Fuentes bajo SIL Open Font License: [Jost](https://github.com/indestructible-type/Jost) ([licencia](FONT-LICENSE-Jost.txt)), [Fraunces](https://github.com/undercasetype/Fraunces) ([licencia](FONT-LICENSE-Fraunces.txt)), [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) ([licencia](FONT-LICENSE-JetBrainsMono.txt)), [Space Grotesk](https://github.com/floriankarsten/space-grotesk) ([licencia](FONT-LICENSE-SpaceGrotesk.txt)), [Outfit](https://fonts.google.com/specimen/Outfit) ([licencia](FONT-LICENSE-Outfit.txt)), [Urbanist](https://fonts.google.com/specimen/Urbanist) ([licencia](FONT-LICENSE-Urbanist.txt)), [Manrope](https://fonts.google.com/specimen/Manrope) ([licencia](FONT-LICENSE-Manrope.txt)), [Montserrat](https://fonts.google.com/specimen/Montserrat) ([licencia](FONT-LICENSE-Montserrat.txt)), [Raleway](https://fonts.google.com/specimen/Raleway) ([licencia](FONT-LICENSE-Raleway.txt)), [Comfortaa](https://fonts.google.com/specimen/Comfortaa) ([licencia](FONT-LICENSE-Comfortaa.txt)). Clima de [Open-Meteo](https://open-meteo.com); fondos del explorador de [Wallhaven](https://wallhaven.cc) (cada imagen es de su autor).
