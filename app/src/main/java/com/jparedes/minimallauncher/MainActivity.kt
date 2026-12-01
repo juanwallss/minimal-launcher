@@ -1346,16 +1346,16 @@ private fun LetterBar(letters: List<String>, selected: String?, horizontal: Bool
         if (l == STAR) StarIcon(color, bent.size(if (tight && !horizontal) 10.dp else 12.dp))
         else if (l == MORE) MoreIcon(color, bent.size(if (tight && !horizontal) 7.dp else 8.dp))
         else BasicText(
-            l.lowercase(), bent,
+            l, bent, // uppercase, like the bubble
             style = TextStyle(
-                color = color, fontFamily = Thin, shadow = shadow, fontSize = if (tight && !horizontal) 11.sp else 13.sp,
+                color = color, fontFamily = Thin, shadow = shadow, fontSize = if (tight && !horizontal) 10.sp else 12.sp,
                 fontWeight = if (on) FontWeight.Normal else FontWeight.Light,
             ),
         )
     }
     BoxWithConstraints(if (horizontal) Modifier.fillMaxWidth().height(40.dp) else Modifier.width(44.dp).fillMaxHeight()) {
-        // side bar: compact 22dp cells, sitting low (thumb reach) — not stretched over the whole height
-        val stripH = minOf(maxHeight - pad * 2, 22.dp * letters.size)
+        // side bar: compact 18dp cells, sitting low (thumb reach) — not stretched over the whole height
+        val stripH = minOf(maxHeight - pad * 2, 18.dp * letters.size)
         val top = pad + (maxHeight - pad * 2 - stripH) * 0.8f
         if (horizontal) {
             // fixed-width cells so the strip doesn't shift when the selected letter grows
