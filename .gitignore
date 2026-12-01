@@ -6,3 +6,7 @@ local.properties
 keystore.properties
 *.jks
 *.keystore
+
+# kept on this Mac only
+watchface/
+replica/
