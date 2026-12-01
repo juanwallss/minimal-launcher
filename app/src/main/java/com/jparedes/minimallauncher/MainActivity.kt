@@ -633,6 +633,12 @@ class MainActivity : ComponentActivity() {
             if (inSettings) SettingsScreen(
                 onPickPhoto = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 onBackgroundChanged = ::applyWindowBackground,
+                onThemeApplied = { photo ->
+                    applyWindowBackground()
+                    if (photo) lifecycleScope.launch {
+                        bgImage = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(bgFile.path)?.also { Look.photoAccent = photoAccent(it) }?.asImageBitmap() }
+                    }
+                },
                 apps = apps,
                 background = bgImage,
                 resumeTick = resumes,

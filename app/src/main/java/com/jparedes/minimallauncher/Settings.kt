@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
 import android.text.format.DateFormat
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -73,6 +74,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -142,8 +144,68 @@ internal object Look {
 
     private var prefs: SharedPreferences? = null
 
+    // ---- Themes: named snapshots of the look (background + its own photo copy, color, icons, font, clock), one tap to switch.
+    // Favorites, gestures, widgets and hidden apps aren't part of a theme.
+    class SavedTheme(val id: String, val name: String, val values: String) { val builtIn get() = id.startsWith("builtin:") }
+
+    private fun values(
+        bg: String, dim: Int, gray: Boolean, fade: Boolean, gradFrom: Int, gradTo: Int, theme: String,
+        iconStyle: Int, iconShape: Int, font: Int, clockStyle: Int, clockSize: Int, textSize: Int, clockTop: Int,
+    ) = org.json.JSONObject().put("bg", bg).put("bgDim", dim).put("bgGray", gray).put("veilFade", fade).put("gradFrom", gradFrom).put("gradTo", gradTo)
+        .put("theme", theme).put("iconStyle", iconStyle).put("iconShape", iconShape).put("font", font)
+        .put("clockStyle", clockStyle).put("clockSize", clockSize).put("textSize", textSize).put("clockTop", clockTop).toString()
+
+    /** The current look in the same form a theme stores it (so "is this theme on?" is a string compare). */
+    fun snapshot() = values(background, dim, gray, veilFade, gradFrom, gradTo, theme, iconStyle, iconShape, font, clockStyle, clockSize, textSize, clockTop)
+
+    /** Shipped with the app (no photo, so it works anywhere): deep blue→violet gradient, lilac, themed icons, outfit. */
+    val BUILTIN_THEMES = listOf(
+        SavedTheme("builtin:night", "", values(BG_GRADIENT, 85, true, false, 225, 275, "lilac", ICON_THEMED, SHAPE_SYSTEM, 4, 0, 1, 1, 0)),
+    )
+    var themes by mutableStateOf(emptyList<SavedTheme>()) // the owner's, in the order they were made
+    private var files: java.io.File? = null
+    private fun photoOf(id: String) = java.io.File(files, "themes/$id.jpg")
+    private fun background() = java.io.File(files, "background.jpg")
+
+    /** Saves the current look as [name]; with an existing [id] it updates that theme in place. */
+    fun saveTheme(name: String, id: String = "t${System.currentTimeMillis()}") {
+        if (background == BG_PHOTO) runCatching { background().copyTo(photoOf(id).also { it.parentFile?.mkdirs() }, overwrite = true) }
+        else photoOf(id).delete()
+        val t = SavedTheme(id, name, snapshot())
+        themes = if (themes.any { it.id == id }) themes.map { if (it.id == id) t else it } else themes + t
+        storeThemes()
+    }
+
+    /** Applies a theme; true when it brought its own photo (the caller reloads the background). */
+    fun applyTheme(t: SavedTheme): Boolean {
+        val o = org.json.JSONObject(t.values)
+        val photo = photoOf(t.id)
+        val withPhoto = o.optString("bg") == BG_PHOTO && photo.exists() && runCatching { photo.copyTo(background(), overwrite = true) }.isSuccess
+        if (o.optString("bg") == BG_PHOTO && !withPhoto) o.put("bg", background) // its photo is gone: keep today's background
+        background = o.optString("bg", background); dim = o.optInt("bgDim", dim).coerceIn(DIM_MIN, DIM_MAX); gray = o.optBoolean("bgGray", gray)
+        veilFade = o.optBoolean("veilFade", veilFade); gradFrom = o.optInt("gradFrom", gradFrom); gradTo = o.optInt("gradTo", gradTo)
+        theme = o.optString("theme", theme); iconStyle = o.optInt("iconStyle", iconStyle); iconShape = o.optInt("iconShape", iconShape)
+        font = o.optInt("font", font); clockStyle = o.optInt("clockStyle", clockStyle); clockSize = o.optInt("clockSize", clockSize)
+        textSize = o.optInt("textSize", textSize); clockTop = o.optInt("clockTop", clockTop).coerceIn(0, CLOCK_TOP_MAX)
+        save()
+        return withPhoto
+    }
+
+    fun renameTheme(id: String, name: String) { themes = themes.map { if (it.id == id) SavedTheme(id, name, it.values) else it }; storeThemes() }
+    fun deleteTheme(id: String) { photoOf(id).delete(); themes = themes.filter { it.id != id }; storeThemes() }
+
+    private fun storeThemes() {
+        val a = org.json.JSONArray(themes.map { org.json.JSONObject().put("id", it.id).put("name", it.name).put("values", it.values) })
+        prefs?.edit()?.putString("themes", a.toString())?.apply()
+    }
+
     fun load(ctx: Context) {
         val p = ctx.getSharedPreferences("launcher", Context.MODE_PRIVATE).also { prefs = it }
+        files = ctx.filesDir
+        themes = runCatching {
+            val a = org.json.JSONArray(p.getString("themes", "[]"))
+            (0 until a.length()).map { a.getJSONObject(it).run { SavedTheme(getString("id"), getString("name"), getString("values")) } }
+        }.getOrDefault(emptyList())
         background = p.getString("bg", BG_NONE)!!
         dim = p.getInt("bgDim", 85).coerceIn(DIM_MIN, DIM_MAX)
         gray = p.getBoolean("bgGray", true)
@@ -262,12 +324,12 @@ private fun SectionLabel(title: String) = BasicText(title.uppercase(), Modifier.
 
 /** Pill option: outlined; the chosen one is filled with the accent tint. */
 @Composable
-private fun Choice(label: String, selected: Boolean, family: FontFamily? = null, leading: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+private fun Choice(label: String, selected: Boolean, family: FontFamily? = null, leading: (@Composable () -> Unit)? = null, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val shape = CircleShape
     Row(
         Modifier.clip(shape)
             .then(if (selected) Modifier.background(Accent.copy(alpha = 0.12f)) else Modifier.border(0.5.dp, Dim.copy(alpha = 0.4f), shape))
-            .clickable(interactionSource = null, indication = null, onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+            .combinedClickable(interactionSource = null, indication = null, onLongClick = onLongClick, onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         leading?.let { Box(Modifier.padding(end = 8.dp)) { it() } }
@@ -293,6 +355,7 @@ private enum class SettingsPage { APPEARANCE, HOME, GESTURES, PERMISSIONS }
 fun SettingsScreen(
     onPickPhoto: () -> Unit,
     onBackgroundChanged: () -> Unit,
+    onThemeApplied: (photo: Boolean) -> Unit, // reload the background (and its photo, when the theme brought one)
     apps: List<App>,
     background: ImageBitmap?,
     resumeTick: Int,          // bumps when the launcher resumes, so permission states re-read after visiting Settings
@@ -357,7 +420,7 @@ fun SettingsScreen(
                         BasicText(stringResource(p.title), style = RowText.copy(fontSize = 34.sp, fontWeight = FontWeight.Thin))
                     }
                     when (p) {
-                        SettingsPage.APPEARANCE -> AppearancePage(::set, onPickPhoto, onBackgroundChanged, background)
+                        SettingsPage.APPEARANCE -> AppearancePage(::set, onPickPhoto, onBackgroundChanged, background, onThemeApplied)
                         SettingsPage.HOME -> HomePage(::set)
                         SettingsPage.GESTURES -> GesturesPage(::set, apps) { pickingAppFor = it }
                         SettingsPage.PERMISSIONS -> PermissionsPage(resumeTick)
@@ -426,9 +489,10 @@ private fun Categories(apps: List<App>, resumeTick: Int, open: (SettingsPage) ->
 }
 
 @Composable
-private fun AppearancePage(set: (() -> Unit) -> Unit, onPickPhoto: () -> Unit, onBackgroundChanged: () -> Unit, background: ImageBitmap?) {
+private fun AppearancePage(set: (() -> Unit) -> Unit, onPickPhoto: () -> Unit, onBackgroundChanged: () -> Unit, background: ImageBitmap?, onThemeApplied: (Boolean) -> Unit) {
     val sizes = listOf(R.string.s_small, R.string.s_medium, R.string.s_large).map { stringResource(it) }
     Preview(background)
+    ThemesSection(onThemeApplied)
     Section(stringResource(R.string.s_background)) {
         Choice(stringResource(R.string.s_bg_none), Look.background == Look.BG_NONE) { set { Look.background = Look.BG_NONE }; onBackgroundChanged() }
         Choice(stringResource(R.string.s_bg_system), Look.background == Look.BG_SYSTEM) { set { Look.background = Look.BG_SYSTEM }; onBackgroundChanged() }
@@ -492,6 +556,51 @@ private fun AppearancePage(set: (() -> Unit) -> Unit, onPickPhoto: () -> Unit, o
     Section(stringResource(R.string.s_format)) {
         Choice("24 h", Look.clock24) { set { Look.clock24 = true } }
         Choice("12 h", !Look.clock24) { set { Look.clock24 = false } }
+    }
+}
+
+/**
+ * Saved themes: tap applies (the chosen one is filled while nothing has changed since), "+ save current" adds one,
+ * long-press a saved one for rename · update · delete. The built-in one can only be applied.
+ */
+@Composable
+private fun ThemesSection(onApplied: (Boolean) -> Unit) {
+    var menu by remember { mutableStateOf<String?>(null) }     // theme id whose options are open
+    var renaming by remember { mutableStateOf<String?>(null) } // theme id being renamed
+    val current = Look.snapshot()
+    val newName = stringResource(R.string.tm_new, Look.themes.size + 1)
+    Section(stringResource(R.string.s_themes)) {
+        (Look.BUILTIN_THEMES + Look.themes).forEach { t ->
+            Choice(
+                if (t.builtIn) stringResource(R.string.tm_night) else t.name, t.values == current,
+                onLongClick = if (t.builtIn) null else ({ menu = if (menu == t.id) null else t.id; renaming = null }),
+            ) { menu = null; onApplied(Look.applyTheme(t)) }
+        }
+        Choice("+ " + stringResource(R.string.tm_save), false) { Look.saveTheme(newName); menu = null }
+    }
+    val chosen = Look.themes.firstOrNull { it.id == menu }
+    if (chosen != null && renaming == null) Row(Modifier.padding(top = 12.dp, start = 4.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+        listOf(
+            R.string.tm_rename to { renaming = chosen.id },
+            R.string.tm_update to { Look.saveTheme(chosen.name, chosen.id); menu = null },
+            R.string.tm_delete to { Look.deleteTheme(chosen.id); menu = null },
+        ).forEach { (label, action) ->
+            BasicText(stringResource(label), Modifier.clickable(interactionSource = null, indication = null, onClick = action).padding(vertical = 6.dp), style = SmallText)
+        }
+    }
+    if (chosen != null && renaming == chosen.id) {
+        var text by remember(chosen.id) { mutableStateOf(chosen.name) }
+        val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+        LaunchedEffect(Unit) { focus.requestFocus() }
+        fun done() { if (text.isNotBlank()) Look.renameTheme(chosen.id, text.trim()); renaming = null; menu = null }
+        androidx.compose.foundation.text.BasicTextField(
+            text, { text = it },
+            Modifier.padding(top = 12.dp).fillMaxWidth().border(1.dp, Dim.copy(alpha = 0.4f), CircleShape).padding(horizontal = 16.dp, vertical = 10.dp)
+                .focusRequester(focus),
+            textStyle = RowText.copy(fontSize = 16.sp), cursorBrush = androidx.compose.ui.graphics.SolidColor(Fg), singleLine = true,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { done() }),
+        )
     }
 }
 

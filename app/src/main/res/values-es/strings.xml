@@ -75,6 +75,13 @@
     <string name="notif_dismiss">descartar</string>
     <string name="s_previews">notificaciones bajo las apps</string>
     <string name="me">yo</string>
+    <string name="s_themes">mis temas</string>
+    <string name="tm_save">guardar actual</string>
+    <string name="tm_new">tema %1$d</string>
+    <string name="tm_night">noche</string>
+    <string name="tm_rename">renombrar</string>
+    <string name="tm_update">actualizar</string>
+    <string name="tm_delete">borrar</string>
     <string name="s_fade">más oscuro abajo</string>
     <string name="s_gray">blanco y negro</string>
     <string name="s_on">sí</string>

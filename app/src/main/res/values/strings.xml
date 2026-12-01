@@ -75,6 +75,13 @@
     <string name="notif_dismiss">dismiss</string>
     <string name="s_previews">notifications under apps</string>
     <string name="me">me</string>
+    <string name="s_themes">my themes</string>
+    <string name="tm_save">save current</string>
+    <string name="tm_new">theme %1$d</string>
+    <string name="tm_night">night</string>
+    <string name="tm_rename">rename</string>
+    <string name="tm_update">update</string>
+    <string name="tm_delete">delete</string>
     <string name="s_fade">darker at the bottom</string>
     <string name="s_gray">black &amp; white</string>
     <string name="s_on">on</string>
