@@ -10,4 +10,11 @@
     <string name="slot_top">arriba</string>
     <string name="slot_heart">pulsaciones</string>
     <string name="slot_bottom">abajo</string>
+    <string name="style">estilo</string>
+    <string name="st_thin">delgado</string>
+    <string name="st_split">dividido</string>
+    <string name="st_stack">apilado</string>
+    <string name="st_analog">analógico</string>
+    <string name="show_date">fecha</string>
+    <string name="show_info">batería · pasos</string>
 </resources>
