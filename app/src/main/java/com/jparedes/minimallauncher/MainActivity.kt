@@ -237,8 +237,10 @@ internal val Dim @Composable get() = when {
 internal val TextShadow @Composable get() = if (Look.background == Look.BG_NONE) null else Shadow(Bg.copy(alpha = 0.75f), blurRadius = 10f)
 
 // Variable fonts (OFL), one file each, instantiated at the weights we use (settings → appearance → font).
-// Space Grotesk only goes 300–700: thinner/heavier requests clamp to its ends.
-internal val FONTS = listOf("jost" to R.font.jost, "fraunces" to R.font.fraunces, "jetbrains mono" to R.font.jetbrains_mono, "space grotesk" to R.font.space_grotesk)
+// Space Grotesk and Comfortaa only go 300–700, Manrope 200–800: thinner/heavier requests clamp to their ends.
+internal val FONTS = listOf("jost" to R.font.jost, "fraunces" to R.font.fraunces, "jetbrains mono" to R.font.jetbrains_mono, "space grotesk" to R.font.space_grotesk,
+    "outfit" to R.font.outfit, "urbanist" to R.font.urbanist, "manrope" to R.font.manrope, "montserrat" to R.font.montserrat,
+    "raleway" to R.font.raleway, "comfortaa" to R.font.comfortaa)
 @OptIn(ExperimentalTextApi::class)
 internal val FontFamilies = FONTS.map { (_, res) ->
     FontFamily(
