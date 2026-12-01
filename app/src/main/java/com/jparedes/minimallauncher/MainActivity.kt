@@ -591,6 +591,7 @@ class MainActivity : ComponentActivity() {
                 else -> visible.filter { it.letter == letter }
             }
             val clean = letter == null && q == null
+            val alphabet = q == null && letter != null && letter != STAR && letter != MORE // full A–Z list, clock out of the way
             // ★ (favorites) heads the bar when there are any
             val barLetters = (if (favorites.isNotEmpty()) listOf(STAR) else emptyList()) + visible.map { it.letter }.distinct() + MORE
             // Layers: theme color, or photo / system wallpaper with a theme-colored veil so text stays readable
@@ -633,7 +634,25 @@ class MainActivity : ComponentActivity() {
                                 val favState = rememberLazyListState()
                                 LazyColumn(Modifier.fadeEdges(favState), favState) { items(favorites.mapNotNull { id -> apps.find { it.id == id } }, key = { it.id }) { AppRow(it) } }
                             }
-                            else key(letter, q == null) { // fresh scroll position per letter / search
+                            else if (alphabet) {
+                                // a letter: every app A–Z with letter headers, jumped to that letter (sliding the bar scrolls along)
+                                val groups = remember(visible) { visible.groupBy { it.letter } }
+                                val headerAt = remember(groups) {
+                                    var i = 0
+                                    groups.mapValues { (_, list) -> i.also { i += 1 + list.size } }
+                                }
+                                val allState = rememberLazyListState()
+                                LaunchedEffect(letter) { headerAt[letter]?.let { allState.scrollToItem(it) } }
+                                LazyColumn(Modifier.fadeEdges(allState), allState) {
+                                    groups.forEach { (l, list) ->
+                                        item(key = "h:$l") {
+                                            BasicText(l, Modifier.padding(top = 18.dp, bottom = 4.dp), style = RowText.copy(color = if (l == letter) Accent else Fg, fontWeight = FontWeight.Normal))
+                                        }
+                                        items(list, key = { it.id }) { AppRow(it) }
+                                    }
+                                }
+                            }
+                            else key(letter, q == null) { // fresh scroll position per ★ / ○ / search
                                 val listState = rememberLazyListState()
                                 LazyColumn(Modifier.fadeEdges(listState), listState) {
                                     // ○ (last bar entry): launcher settings, then the newest installs
@@ -722,8 +741,8 @@ class MainActivity : ComponentActivity() {
             Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 if (Look.barLeft && !Look.barBottom) LetterBar(barLetters, letter, left = true) { letter = it; query = null; menuFor = null }
                 val side = if (Look.barLeft && !Look.barBottom) Modifier.padding(start = 8.dp, end = 20.dp) else Modifier.padding(start = 36.dp)
-                if (!wide) Column(Modifier.weight(1f).then(homeGesturesMod).then(side).padding(top = 40.dp + Look.clockTop.dp)) {
-                    Clock()
+                if (!wide) Column(Modifier.weight(1f).then(homeGesturesMod).then(side).padding(top = if (alphabet) 0.dp else 40.dp + Look.clockTop.dp)) {
+                    if (!alphabet) Clock()
                     if (q != null) SearchField(q) { listed.firstOrNull()?.let(::open) }
                     messageCard()
                     listPane(Modifier.weight(1f))
