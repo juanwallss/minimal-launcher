@@ -197,7 +197,7 @@ private const val REQ_BIND = 102
 private const val REQ_CONFIG = 103
 
 /** [user] is null for the phone's own apps; work profile / Private space / Samsung's dual apps carry theirs (ids end in @serial). */
-data class App(val label: String, val pkg: String, val activity: String, val installed: Long = 0L, val user: android.os.UserHandle? = null, val serial: Long = 0L) {
+data class App(val label: String, val pkg: String, val activity: String, val installed: Long = 0L, val user: android.os.UserHandle? = null, val serial: Long = 0L, val audio: Boolean = false) {
     val id = if (user == null) "$pkg/$activity" else "$pkg/$activity@$serial"
     val letter: String = letterOf(label)
 }
@@ -639,6 +639,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Look.load(this)
         launcherApps.registerCallback(packageWatcher)
+        audioManager.registerAudioDeviceCallback(headphoneWatcher, null)
         runCatching { cameraManager.registerTorchCallback(torchCallback, null) }
         applyWindowBackground()
         if (Look.background == Look.BG_PHOTO) lifecycleScope.launch {
@@ -784,6 +785,18 @@ class MainActivity : ComponentActivity() {
             }
             val recentsRow: @Composable () -> Unit = {
                     if (clean) MiniPlayer(Modifier.padding(top = 12.dp, end = 24.dp))
+                    // headphones in: your music apps, one tap away
+                    val music = if (clean && headphones && Look.musicOnHeadphones) remember(apps, hidden, resumes) { musicApps() } else emptyList()
+                    AnimatedVisibility(music.isNotEmpty(), enter = expandVertically(tween(220)) + fadeIn(tween(220)), exit = shrinkVertically(tween(180)) + fadeOut(tween(150))) {
+                        Column(Modifier.padding(top = 12.dp)) {
+                            BasicText(stringResource(R.string.music_headphones), style = SmallText.copy(fontSize = 12.sp))
+                            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                                music.forEach { app ->
+                                    Image(iconOf(app, Fg.toArgb(), Accent.toArgb()), app.label, Modifier.size(34.dp).clickable(interactionSource = null, indication = null) { open(app) }, colorFilter = IconFilter)
+                                }
+                            }
+                        }
+                    }
                     // Recent apps: small, dimmer icons so they read apart from favorites; only on the clean home view
                     if (clean && Look.showRecents && recents.isNotEmpty()) Column(Modifier.padding(top = 12.dp)) {
                         BasicText(stringResource(R.string.recents), style = SmallText.copy(fontSize = 12.sp))
@@ -907,6 +920,28 @@ class MainActivity : ComponentActivity() {
 
     // Every profile the launcher may show: the phone's own, work, Private space (when unlocked), Samsung's dual apps.
     // A paused work profile or a locked Private space shows nothing. Renamed apps take their "name:<id>" label.
+    // --- Headphones: music apps show up on the home view while they're connected (settings → home)
+    private var headphones by mutableStateOf(false)
+    private val audioManager by lazy { getSystemService(android.media.AudioManager::class.java) }
+    private val headphoneWatcher = object : android.media.AudioDeviceCallback() {
+        private fun check() {
+            val kinds = setOf(
+                android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, android.media.AudioDeviceInfo.TYPE_USB_HEADSET,
+            ) + (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setOf(android.media.AudioDeviceInfo.TYPE_BLE_HEADSET, android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER) else emptySet())
+            headphones = audioManager.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).any { it.type in kinds }
+        }
+        override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>) = check()
+        override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>) = check()
+    }
+
+    /** Music apps (Play Store "audio" category), the last one that played first. */
+    private fun musicApps(): List<App> {
+        val last = prefs.getString("lastPlayer", null)
+        return apps.filter { it.user == null && it.id !in hidden && (it.audio || it.pkg == last) }
+            .sortedByDescending { it.pkg == last }.distinctBy { it.pkg }.take(5)
+    }
+
     private fun reloadApps() {
         appsDirty = false
         profileKey = currentProfileKey()
@@ -918,7 +953,8 @@ class MainActivity : ComponentActivity() {
             runCatching { launcherApps.getActivityList(null, user) }.getOrDefault(emptyList())
                 .filter { other || it.componentName.packageName != packageName }
                 .map { info ->
-                    val app = App(info.label.toString(), info.componentName.packageName, info.componentName.className, info.firstInstallTime, user.takeIf { other }, serial)
+                    val app = App(info.label.toString(), info.componentName.packageName, info.componentName.className, info.firstInstallTime, user.takeIf { other }, serial,
+                        audio = info.applicationInfo.category == android.content.pm.ApplicationInfo.CATEGORY_AUDIO)
                     prefs.getString("name:${app.id}", null)?.let { app.copy(label = it) } ?: app
                 }
         }.sortedBy { fold(it.label).lowercase() }
@@ -1017,6 +1053,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         runCatching { launcherApps.unregisterCallback(packageWatcher) }
+        runCatching { audioManager.unregisterAudioDeviceCallback(headphoneWatcher) }
         super.onDestroy()
     }
 

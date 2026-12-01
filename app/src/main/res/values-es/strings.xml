@@ -267,4 +267,6 @@
     <string name="pw_working">aplicando…</string>
     <string name="pw_done">listo</string>
     <string name="pw_failed">no se pudo poner</string>
+    <string name="music_headphones">audífonos</string>
+    <string name="s_music_headphones">apps de música con audífonos</string>
 </resources>

@@ -267,4 +267,6 @@
     <string name="pw_working">setting it…</string>
     <string name="pw_done">done</string>
     <string name="pw_failed">couldn’t set it</string>
+    <string name="music_headphones">headphones</string>
+    <string name="s_music_headphones">music apps with headphones</string>
 </resources>

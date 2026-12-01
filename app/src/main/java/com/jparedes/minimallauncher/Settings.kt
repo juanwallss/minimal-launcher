@@ -135,6 +135,7 @@ internal object Look {
     var iconPack by mutableStateOf("")      // icon pack package; "" = the apps' own icons
     var scene by mutableStateOf("")         // painted wallpaper in background.jpg (Scenes.kt); "" = your own photo
     var webSuggest by mutableStateOf(true)  // search: suggestions from Google while typing
+    var musicOnHeadphones by mutableStateOf(true) // music apps on the home view while headphones are connected
 
     // what goes under the time
     const val INFO_DATE = "date"; const val INFO_WEATHER = "weather"; const val INFO_RINGER = "ringer"
@@ -274,6 +275,7 @@ internal object Look {
         iconPack = p.getString("iconPack", "")!!
         scene = p.getString("scene", "")!!
         webSuggest = p.getBoolean("webSuggest", true)
+        musicOnHeadphones = p.getBoolean("musicOnHeadphones", true)
         font = p.getInt("font", 0)
         onboarded = p.getBoolean("onboarded", false)
         // saved as what's turned OFF, so items added later show up by default
@@ -295,7 +297,7 @@ internal object Look {
     /** Back to defaults: appearance, home, gestures. Keeps favorites, hidden apps and widgets. */
     fun reset(ctx: Context) {
         val e = prefs?.edit() ?: return
-        (listOf("bg", "bgDim", "bgGray", "gradFrom", "gradTo", "clockSize", "clockStyle", "clockTop", "textSize", "clock24", "barBottom", "barLeft", "barHaptics", "font", "colorIcons", "iconStyle", "iconShape", "veilFade", "veilSide", "blur", "gradDim", "textColor", "iconPack", "webSuggest",
+        (listOf("bg", "bgDim", "bgGray", "gradFrom", "gradTo", "clockSize", "clockStyle", "clockTop", "textSize", "clock24", "barBottom", "barLeft", "barHaptics", "font", "colorIcons", "iconStyle", "iconShape", "veilFade", "veilSide", "blur", "gradDim", "textColor", "iconPack", "webSuggest", "musicOnHeadphones",
             "info", "infoOff", "theme", "showRecents", "showMessages", "showPreviews", "showWidgets", "hideStatusBar") + GESTURE_DEFAULTS.keys.map { "g_$it" })
             .forEach { e.remove(it) }
         e.commit()
@@ -306,7 +308,7 @@ internal object Look {
         val e = prefs?.edit() ?: return
         e.putString("bg", background).putInt("bgDim", dim).putBoolean("bgGray", gray).putInt("gradFrom", gradFrom).putInt("gradTo", gradTo)
             .putInt("clockSize", clockSize).putInt("clockStyle", clockStyle).putInt("clockTop", clockTop).putInt("textSize", textSize).putBoolean("clock24", clock24).putBoolean("barBottom", barBottom).putBoolean("barLeft", barLeft).putInt("barHaptics", barHaptics).putInt("iconStyle", iconStyle).putInt("iconShape", iconShape).putBoolean("veilFade", veilFade).putBoolean("veilSide", veilSide).putInt("font", font).putBoolean("onboarded", onboarded).putString("infoOff", (INFO_ALL - info).joinToString(",")).putString("theme", theme).putBoolean("showRecents", showRecents).putBoolean("showMessages", showMessages).putBoolean("showPreviews", showPreviews).putBoolean("showWidgets", showWidgets).putBoolean("hideStatusBar", hideStatusBar)
-            .putInt("blur", blur).putInt("gradDim", gradDim).putInt("textColor", textColor).putString("iconPack", iconPack).putString("scene", scene).putBoolean("webSuggest", webSuggest)
+            .putInt("blur", blur).putInt("gradDim", gradDim).putInt("textColor", textColor).putString("iconPack", iconPack).putString("scene", scene).putBoolean("webSuggest", webSuggest).putBoolean("musicOnHeadphones", musicOnHeadphones)
         gestures.forEach { (g, action) -> e.putString("g_$g", action) }
         e.apply()
     }
@@ -800,6 +802,8 @@ private fun HomePage(set: (() -> Unit) -> Unit) {
             { Toggle(stringResource(R.string.s_status_bar), !Look.hideStatusBar) { v -> set { Look.hideStatusBar = !v } } },
             // what you type in search goes to Google for suggestions (only with 2+ letters)
             { Toggle(stringResource(R.string.s_web_suggest), Look.webSuggest) { v -> set { Look.webSuggest = v } } },
+            // headphones connected: a row with your music apps
+            { Toggle(stringResource(R.string.s_music_headphones), Look.musicOnHeadphones) { v -> set { Look.musicOnHeadphones = v } } },
             // optional: with usage access the recents row also sees apps opened from notifications / links
             { LinkRow(stringResource(R.string.p_usage), stringResource(if (ctx.hasUsageAccess()) R.string.state_on else R.string.state_off)) {
                 runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
