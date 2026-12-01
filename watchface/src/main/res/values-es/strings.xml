@@ -8,5 +8,6 @@
     <string name="c_rose">rosa</string>
     <string name="c_lilac">lila</string>
     <string name="slot_top">arriba</string>
+    <string name="slot_heart">pulsaciones</string>
     <string name="slot_bottom">abajo</string>
 </resources>

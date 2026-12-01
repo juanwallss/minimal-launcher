@@ -2,7 +2,7 @@
 <!--
   Minimal watch face (Watch Face Format v1): the launcher's look on the wrist.
   Black, hairline Jost time in the chosen color, lowercase date, a dim line with battery · steps,
-  weather on top and the next event at the bottom (both complications, changeable in the watch's editor).
+  weather · heart rate on top and the next event at the bottom (both complications, changeable in the watch's editor).
   Ambient (always-on) keeps only the time and the date.
 -->
 <WatchFace width="450" height="450">
@@ -22,20 +22,43 @@
     </UserConfigurations>
 
     <Scene backgroundColor="#FF000000">
-        <!-- top: weather (or whatever is picked in the editor) -->
-        <ComplicationSlot slotId="0" displayName="slot_top" x="135" y="72" width="180" height="40"
+        <!-- top row: weather  ·  heart rate (both changeable in the editor) -->
+        <ComplicationSlot slotId="0" displayName="slot_top" x="85" y="72" width="130" height="40"
             supportedTypes="SHORT_TEXT" isCustomizable="TRUE">
             <!-- Samsung Weather when the watch has it; sunrise/sunset otherwise -->
             <DefaultProviderPolicy
                 primaryProvider="com.samsung.android.watch.weather/com.samsung.android.watch.weather.complication.WeatherComplicationService"
                 primaryProviderType="SHORT_TEXT"
                 defaultSystemProvider="SUNRISE_SUNSET" defaultSystemProviderType="SHORT_TEXT" />
-            <BoundingBox x="0" y="0" width="180" height="40" />
+            <BoundingBox x="0" y="0" width="130" height="40" />
             <Complication type="SHORT_TEXT">
-                <PartText x="0" y="0" width="180" height="40">
-                    <Text align="CENTER" ellipsis="TRUE">
+                <PartText x="0" y="0" width="130" height="40">
+                    <Text align="END" ellipsis="TRUE">
                         <Font family="jost_light" size="24" color="#FF8E8B86">
                             <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </Complication>
+            <Variant mode="AMBIENT" target="alpha" value="0" />
+        </ComplicationSlot>
+
+        <PartText x="215" y="72" width="20" height="40">
+            <Text align="CENTER">
+                <Font family="jost_light" size="24" color="#FF8E8B86"><Template>·</Template></Font>
+            </Text>
+            <Variant mode="AMBIENT" target="alpha" value="0" />
+        </PartText>
+
+        <ComplicationSlot slotId="2" displayName="slot_heart" x="235" y="72" width="130" height="40"
+            supportedTypes="SHORT_TEXT" isCustomizable="TRUE">
+            <DefaultProviderPolicy defaultSystemProvider="HEART_RATE" defaultSystemProviderType="SHORT_TEXT" />
+            <BoundingBox x="0" y="0" width="130" height="40" />
+            <Complication type="SHORT_TEXT">
+                <PartText x="0" y="0" width="130" height="40">
+                    <Text align="START" ellipsis="TRUE">
+                        <Font family="jost_light" size="24" color="#FF8E8B86">
+                            <Template>%s bpm<Parameter expression="[COMPLICATION.TEXT]" /></Template>
                         </Font>
                     </Text>
                 </PartText>
