@@ -1,6 +1,6 @@
 feature,area,priority,original,clone,notes
 Favorites on home; add/remove with long-press,home,must,yes,yes,
-Reorder favorites by dragging,home,must,yes,no,favOrder has no reorder UI
+Reorder favorites by dragging,home,must,yes,yes,menu → move; drag rows; done
 Suggested apps below favorites,home,should,yes,partial,Minimal shows recently opened; not most used
 Tap clock / date opens alarms / calendar,home,should,yes,yes,
 Wave alphabet scroller,app list,must,yes,yes,
@@ -10,12 +10,12 @@ Search ignores accents,search,could,yes,no,plain contains()
 Web search / suggestions from the search field,search,should,yes,no,
 Calculator in search,search,could,yes,no,
 Swipe down for notification shade,notifications,must,yes,yes,
-Swipe right on an app: its notifications and shortcuts,notifications,must,yes,partial,right = reply; no shortcuts
+Swipe right on an app: its notifications and shortcuts,notifications,must,yes,yes,with a notification it opens it; without one the menu with shortcuts
 Swipe left to dismiss a notification,notifications,must,yes,yes,
 Reply from home,notifications,must,yes,yes,
 Long-press notification to silence the app,notifications,could,yes,no,
 Notification summary (batched every few hours),notifications,could,yes,no,beta in Niagara
-App shortcuts (LauncherApps shortcuts),actions,should,yes,no,
+App shortcuts (LauncherApps shortcuts),actions,should,yes,yes,up to 4 in the app menu
 Pop-up folders,folders,should,yes,no,
 Widgets on home,widgets,should,yes,yes,
 Widget stack (swipe between widgets),widgets,could,yes,yes,widget pages

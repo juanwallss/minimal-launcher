@@ -1,29 +1,24 @@
-## Parity: 60.8 / 100
+## Parity: 68.7 / 100
 
-features 60.8  (45 counted, must-haves 7 of 9 done)
-
-Not shippable yet: 2 must-have features are not done.
+features 68.7  (45 counted, must-haves 9 of 9 done)
 
 ## By area, weakest first
-- actions                        0.0  (2 features)
 - folders                        0.0  (1 features)
 - productivity                   0.0  (1 features)
 - backup                         0.0  (1 features)
 - icons                         20.0  (3 features)
 - search                        42.9  (4 features)
 - app list                      50.0  (3 features)
-- home                          54.5  (5 features)
-- notifications                 75.0  (6 features)
+- actions                       66.7  (2 features)
 - appearance                    76.9  (8 features)
+- home                          81.8  (5 features)
 - widgets                       81.8  (7 features)
+- notifications                 85.7  (6 features)
 - gestures                     100.0  (2 features)
 - layout                       100.0  (1 features)
 - privacy                      100.0  (1 features)
 
 ## Missing, in build order
-- [must] home: Reorder favorites by dragging, no  (favOrder has no reorder UI)
-- [must] notifications: Swipe right on an app: its notifications and shortcuts, partial  (right = reply; no shortcuts)
-- [should] actions: App shortcuts (LauncherApps shortcuts), no
 - [should] app list: Work profile / Private space / dual apps, no  (only the main user's apps are listed)
 - [should] backup: Backup and restore settings to a file, no
 - [should] folders: Pop-up folders, no

@@ -198,4 +198,6 @@
     <string name="st_horizon">horizonte</string>
     <string name="s_reset">restablecer ajustes</string>
     <string name="s_reset_confirm">toca otra vez para restablecer</string>
+    <string name="fav_move">mover</string>
+    <string name="fav_done">listo</string>
 </resources>

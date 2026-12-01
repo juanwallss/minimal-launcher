@@ -198,4 +198,6 @@
     <string name="st_horizon">horizon</string>
     <string name="s_reset">reset to defaults</string>
     <string name="s_reset_confirm">tap again to reset</string>
+    <string name="fav_move">move</string>
+    <string name="fav_done">done</string>
 </resources>

@@ -20,6 +20,9 @@ import android.os.SystemClock
 import android.provider.CalendarContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableFloatStateOf
@@ -273,6 +276,7 @@ class MainActivity : ComponentActivity() {
     private var menuFor by mutableStateOf<String?>(null) // app id whose long-press menu is open
     private val prefs by lazy { getSharedPreferences("launcher", MODE_PRIVATE) }
     private var favorites by mutableStateOf(emptyList<String>()) // ordered app ids
+    private var moving by mutableStateOf(false) // favorites in reorder mode: drag rows, "done" ends it
     private var resumes by mutableStateOf(0) // bumps on every resume so the status line refreshes
     private val askAny = registerForActivityResult(ActivityResultContracts.RequestPermission()) { resumes++ }
     private val askHome = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { resumes++ }
@@ -569,7 +573,7 @@ class MainActivity : ComponentActivity() {
     private var expanded by mutableStateOf<String?>(null) // notification key opened as a card in its app's row
     private var expandFocus = false                          // opened by swiping right: focus the reply field
 
-    private fun resetView() { expanded = null; letter = null; query = null; menuFor = null; widgetMenu = null; choosingWidget = false; recentMenu = null }
+    private fun resetView() { if (moving) { moving = false; saveFavorites(favorites) }; expanded = null; letter = null; query = null; menuFor = null; widgetMenu = null; choosingWidget = false; recentMenu = null }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -590,6 +594,7 @@ class MainActivity : ComponentActivity() {
                 when {
                     settingsOpen -> settingsOpen = false
                     menuFor != null -> menuFor = null
+                    moving -> { moving = false; saveFavorites(favorites) }
                     else -> resetView()
                 }
             }
@@ -657,7 +662,7 @@ class MainActivity : ComponentActivity() {
                                     if (replying) favorites.indexOfFirst { id -> NotificationDots.previews.value[id.substringBefore('/')]?.key == expanded }
                                         .takeIf { it >= 0 }?.let { favState.animateScrollToItem(it) }
                                 }
-                                LazyColumn(Modifier.fadeEdges(favState), favState) { items(favorites.mapNotNull { id -> apps.find { it.id == id } }, key = { it.id }) { AppRow(it) } }
+                                FavoriteList(favState)
                             }
                             else key(letter, q == null) { // fresh scroll position per letter / search
                                 val listState = rememberLazyListState()
@@ -972,8 +977,10 @@ class MainActivity : ComponentActivity() {
                     .swipeActions(preview.key, onLeft = { NotificationDots.dismiss(preview.key); expanded = null }, onRight = null),
             ) else Row(
                 Modifier.fillMaxWidth()
-                    // with a notification: swipe left dismisses it, swipe right opens it to reply
-                    .then(if (preview == null) Modifier else Modifier.swipeActions(
+                    // with a notification: swipe left dismisses it, swipe right opens it to reply; without: swipe right shows the menu
+                    .then(if (preview == null) Modifier.swipeActions(app.id, onLeft = null, onRight = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuFor = app.id
+                    }) else Modifier.swipeActions(
                         preview.key, onLeft = { NotificationDots.dismiss(preview.key) },
                         onRight = { expandFocus = preview.reply != null; expanded = preview.key },
                     ))
@@ -1010,10 +1017,23 @@ class MainActivity : ComponentActivity() {
                 enter = expandVertically(tween(180)) + fadeIn(tween(180)),
                 exit = shrinkVertically(tween(150)) + fadeOut(tween(120)),
             ) {
-                Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                Column(Modifier.padding(bottom = 12.dp)) {
+                // the app's own shortcuts (new chat, navigate home…), like a long-press on the stock launcher
+                val shortcuts = remember(app.pkg) { shortcutsOf(app.pkg) }
+                shortcuts.forEach { sc ->
+                    BasicText(
+                        (sc.shortLabel ?: sc.longLabel ?: "").toString().lowercase(),
+                        Modifier.clickable(interactionSource = null, indication = null) {
+                            menuFor = null; runCatching { launcherApps.startShortcut(sc, null, null) }
+                        }.padding(vertical = 7.dp),
+                        style = SmallText.copy(color = Fg, fontSize = 15.sp),
+                    )
+                }
+                FlowRow(Modifier.padding(top = if (shortcuts.isEmpty()) 0.dp else 4.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                     MenuItem(stringResource(if (app.id in favorites) R.string.fav_remove else R.string.fav_add)) {
                         toggleFavorite(app)
                     }
+                    if (app.id in favorites && favorites.size > 1 && letter == null && query == null) MenuItem(stringResource(R.string.fav_move)) { moving = true }
                     if (preview != null) MenuItem(stringResource(R.string.notif_dismiss)) { NotificationDots.dismiss(preview.key) }
                     MenuItem(stringResource(R.string.info)) {
                         safeStart(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${app.pkg}")))
@@ -1025,6 +1045,69 @@ class MainActivity : ComponentActivity() {
                         safeStart(Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.pkg}")))
                     }
                 }
+                }
+            }
+        }
+    }
+
+    /** Manifest and dynamic shortcuts of [pkg]; empty unless Minimal is the default home app (only it may read them). */
+    private fun shortcutsOf(pkg: String): List<android.content.pm.ShortcutInfo> = runCatching {
+        if (!launcherApps.hasShortcutHostPermission()) return emptyList()
+        val q = android.content.pm.LauncherApps.ShortcutQuery().setPackage(pkg).setQueryFlags(
+            android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC
+        )
+        launcherApps.getShortcuts(q, android.os.Process.myUserHandle()).orEmpty()
+            .filter { it.isEnabled }.sortedWith(compareBy({ it.isDynamic }, { it.rank })).take(4)
+    }.getOrDefault(emptyList())
+
+    /** Favorites on the clean home view. In reorder mode ("move" in a favorite's menu) every row drags up and down. */
+    @Composable
+    private fun FavoriteList(state: androidx.compose.foundation.lazy.LazyListState) {
+        val haptics = LocalHapticFeedback.current
+        var dragId by remember { mutableStateOf<String?>(null) }
+        var dragY by remember { mutableFloatStateOf(0f) }
+        LazyColumn(Modifier.fadeEdges(state), state) {
+            items(favorites.mapNotNull { id -> apps.find { it.id == id } }, key = { it.id }) { app ->
+                val dragging = dragId == app.id
+                Box(
+                    Modifier.animateItem(placementSpec = if (dragging) null else spring(stiffness = Spring.StiffnessMediumLow))
+                        .zIndex(if (dragging) 1f else 0f)
+                        .graphicsLayer { if (dragging) { translationY = dragY; scaleX = 1.03f; scaleY = 1.03f } },
+                ) {
+                    AppRow(app)
+                    if (moving) {
+                        BasicText("≡", Modifier.align(Alignment.CenterEnd).padding(end = 16.dp), style = RowText.copy(color = Dim))
+                        // ponytail: swaps after 60% of this row's own height; rows with notification previews are taller
+                        Box(Modifier.matchParentSize().pointerInput(app.id) {
+                            detectDragGestures(
+                                onDragStart = {
+                                    favorites = favorites.filter { id -> apps.any { it.id == id } } // drop uninstalled ids so swaps are visible
+                                    dragId = app.id; dragY = 0f
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                },
+                                onDragEnd = { dragId = null; dragY = 0f },
+                                onDragCancel = { dragId = null; dragY = 0f },
+                            ) { change, d ->
+                                change.consume()
+                                dragY += d.y
+                                val i = favorites.indexOf(app.id)
+                                val h = size.height * 0.6f
+                                val to = if (dragY > h && i < favorites.lastIndex) i + 1 else if (dragY < -h && i > 0) i - 1 else return@detectDragGestures
+                                favorites = favorites.toMutableList().apply { add(to, removeAt(i)) }
+                                dragY -= size.height * (to - i)
+                                haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                            }
+                        })
+                    }
+                }
+            }
+            if (moving) item(key = "done") {
+                BasicText(
+                    stringResource(R.string.fav_done),
+                    Modifier.clickable(interactionSource = null, indication = null) { moving = false; saveFavorites(favorites) }
+                        .padding(vertical = 14.dp),
+                    style = SmallText.copy(color = Accent),
+                )
             }
         }
     }
@@ -1613,11 +1696,11 @@ internal const val NET_OTHER = 3 // ethernet, VPN-only…: shown as wifi
  * only stretches a little. Input is read outside the moving layer.
  */
 @Composable
-internal fun Modifier.swipeActions(key: Any?, onLeft: () -> Unit, onRight: (() -> Unit)?): Modifier {
+internal fun Modifier.swipeActions(key: Any?, onLeft: (() -> Unit)?, onRight: (() -> Unit)?): Modifier {
     val x = remember(key) { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
-    return pointerInput(key, onRight != null) {
+    return pointerInput(key, onLeft != null, onRight != null) {
         val threshold = 96.dp.toPx()
         var past = false
         fun back() { scope.launch { x.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow)) } }
@@ -1625,7 +1708,7 @@ internal fun Modifier.swipeActions(key: Any?, onLeft: () -> Unit, onRight: (() -
             onDragStart = { past = false },
             onDragEnd = {
                 when {
-                    x.value < -threshold -> scope.launch {
+                    x.value < -threshold && onLeft != null -> scope.launch {
                         x.animateTo(-size.width.toFloat(), tween(180))
                         onLeft()
                         delay(1500); x.snapTo(0f) // still here (dismiss refused): come back
@@ -1638,7 +1721,7 @@ internal fun Modifier.swipeActions(key: Any?, onLeft: () -> Unit, onRight: (() -
         ) { change, dx ->
             change.consume()
             val next = x.value + dx
-            val to = if (next > 0) (if (onRight == null) next * 0.2f else minOf(next, threshold * 1.4f)) else next
+            val to = if (next > 0) (if (onRight == null) next * 0.2f else minOf(next, threshold * 1.4f)) else if (onLeft == null) next * 0.2f else next
             val nowPast = to < -threshold || to > threshold
             if (nowPast && !past) haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
             past = nowPast
