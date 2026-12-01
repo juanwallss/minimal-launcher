@@ -7,7 +7,7 @@ Wave alphabet scroller,app list,must,yes,yes,
 Accented letters grouped (É under E; Ñ own letter),app list,could,yes,yes,
 Swipe up to search,search,must,yes,yes,
 Search ignores accents,search,could,yes,yes,
-Web search / suggestions from the search field,search,should,yes,partial,web search row and Go key; no suggestions
+Web search / suggestions from the search field,search,should,yes,yes,Google suggestions (toggle in settings → home)
 Calculator in search,search,could,yes,no,
 Swipe down for notification shade,notifications,must,yes,yes,
 Swipe right on an app: its notifications and shortcuts,notifications,must,yes,yes,with a notification it opens it; without one the menu with shortcuts
@@ -29,13 +29,13 @@ Double-tap to lock,gestures,should,yes,yes,
 Left-hand mode,gestures,should,yes,yes,
 Landscape / foldable layout,layout,could,yes,yes,
 Clock styles,appearance,should,yes,yes,12 styles
-Ready-made themes + create/edit theme,appearance,should,yes,partial,1 built-in vs 3 free + 18 Pro
+Ready-made themes + create/edit theme,appearance,should,yes,yes,5 built-in + own themes
 Accent color from wallpaper,appearance,should,yes,yes,
 Custom fonts,appearance,should,yes,yes,
 Font size,appearance,should,yes,yes,
 Hide status bar,appearance,could,yes,yes,
-Wallpaper blur,appearance,could,yes,no,Minimal has dim + grayscale
-Third-party icon packs,icons,should,yes,no,
+Wallpaper blur,appearance,could,yes,yes,photo; system wallpaper via window blur (Android 12+)
+Third-party icon packs,icons,should,yes,yes,appfilter packs; uncovered apps keep their icon
 Built-in icon styles,icons,could,yes,yes,gray/color/themed/none + shapes
 Rename an app / change its icon,icons,should,yes,yes,icon from a gallery photo
 Hide apps,privacy,must,yes,yes,

@@ -213,4 +213,22 @@
     <string name="bk_import">restore from a file</string>
     <string name="bk_saved">saved. background photos aren’t included</string>
     <string name="bk_failed">couldn’t read or save that file</string>
+    <string name="s_blur">blur</string>
+    <string name="s_text_color">text color</string>
+    <string name="tc_auto">automatic</string>
+    <string name="tc_white">white</string>
+    <string name="tc_cream">cream</string>
+    <string name="tc_sand">sand</string>
+    <string name="tc_mint">mint</string>
+    <string name="tc_sky">sky</string>
+    <string name="tc_pink">pink</string>
+    <string name="tc_lilac">lilac</string>
+    <string name="tc_ink">ink</string>
+    <string name="s_icon_pack">icon pack</string>
+    <string name="ip_none">none</string>
+    <string name="s_web_suggest">search suggestions</string>
+    <string name="tm_paper">paper</string>
+    <string name="tm_tide">tide</string>
+    <string name="tm_ember">ember</string>
+    <string name="tm_moss">moss</string>
 </resources>

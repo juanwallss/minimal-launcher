@@ -88,6 +88,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import android.media.AudioManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -248,8 +249,16 @@ internal val Accent @Composable get(): Color {
     hsv[2] = if (dark) 0.88f else 0.5f
     return Color(android.graphics.Color.HSVToColor(hsv))
 }
-internal val Fg @Composable get() = if (isSystemInDarkTheme()) Color(0xFFE8E6E1) else Color(0xFF1C1B1A)
+/** True inside the settings page: custom home text color off there (it could vanish on the page's own background). */
+internal val LocalPlainText = androidx.compose.runtime.staticCompositionLocalOf { false }
+private val customText @Composable get() = Look.textColor != 0 && !LocalPlainText.current
+internal val Fg @Composable get() = when {
+    customText -> Color(Look.textColor)
+    isSystemInDarkTheme() -> Color(0xFFE8E6E1)
+    else -> Color(0xFF1C1B1A)
+}
 internal val Dim @Composable get() = when {
+    customText -> Color(Look.textColor).copy(alpha = 0.68f)
     Look.background == Look.BG_NONE -> if (isSystemInDarkTheme()) Color(0xFF6B6965) else Color(0xFF8E8B86)
     else -> if (isSystemInDarkTheme()) Color(0xFFB5B2AC) else Color(0xFF4F4C48) // stronger over images
 }
@@ -357,6 +366,25 @@ class MainActivity : ComponentActivity() {
     }
 
     /** The window is always transparent (see themes.xml); this only decides whether Android draws the wallpaper behind it. */
+    private fun applyWindowBlur() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val r = if (Look.background == Look.BG_SYSTEM) (Look.blur * resources.displayMetrics.density).toInt() else 0
+        if (r > 0) window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND) else window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+        window.attributes = window.attributes.apply { blurBehindRadius = r }
+    }
+
+    private var suggestions by mutableStateOf(emptyList<String>())
+
+    /** Up to four Google suggestions for [q]; empty when offline. */
+    private fun fetchSuggestions(q: String): List<String> = runCatching {
+        val url = java.net.URL("https://suggestqueries.google.com/complete/search?client=firefox&hl=" +
+            java.util.Locale.getDefault().language + "&q=" + Uri.encode(q))
+        val c = (url.openConnection() as java.net.HttpURLConnection).apply { connectTimeout = 2500; readTimeout = 2500 }
+        val text = c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }.also { c.disconnect() }
+        val a = org.json.JSONArray(text).getJSONArray(1)
+        (0 until a.length()).map(a::getString).filter { !it.equals(q, ignoreCase = true) }.take(4)
+    }.getOrDefault(emptyList())
+
     private fun applyWindowBackground() {
         if (Look.background == Look.BG_SYSTEM) window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
@@ -644,9 +672,19 @@ class MainActivity : ComponentActivity() {
                 else -> Modifier
             })) {
             if (Look.background == Look.BG_PHOTO) bgImage?.let {
-                Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = if (Look.gray) Grayscale else null)
+                Image(it, null, Modifier.fillMaxSize().blur(Look.blur.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Rectangle), contentScale = ContentScale.Crop, colorFilter = if (Look.gray) Grayscale else null)
             }
-            if (Look.veiled) Box(Modifier.fillMaxSize().background(veilBrush(Bg)))
+            if (Look.veiled && Look.dim > 0) Box(Modifier.fillMaxSize().background(veilBrush(Bg)))
+            // system wallpaper: the window blurs what's behind it (Android 12+, when the phone allows cross-window blur)
+            LaunchedEffect(Look.background, Look.blur) { applyWindowBlur() }
+            // icon pack: read its map off the main thread, then redraw the icons
+            LaunchedEffect(Look.iconPack) { withContext(Dispatchers.IO) { IconPacks.load(this@MainActivity, Look.iconPack) }; iconTick++ }
+            // search suggestions (settings → home), a moment after typing stops
+            LaunchedEffect(q) {
+                suggestions = emptyList()
+                val t = q?.trim().orEmpty()
+                if (Look.webSuggest && t.length >= 2) { delay(250); suggestions = withContext(Dispatchers.IO) { fetchSuggestions(t) } }
+            }
             if (!Look.onboarded) Onboarding(
                 resumeTick = resumes,
                 onRequest = { askAny.launch(it) },
@@ -724,6 +762,13 @@ class MainActivity : ComponentActivity() {
                                             stringResource(R.string.web_search, q.trim()),
                                             Modifier.fillMaxWidth().clickable(interactionSource = null, indication = null) { webSearch(q) }.padding(vertical = 12.dp),
                                             style = RowText.copy(color = Dim), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    if (q != null) items(suggestions, key = { "s:$it" }) { sug ->
+                                        BasicText(
+                                            "⌕  $sug",
+                                            Modifier.fillMaxWidth().clickable(interactionSource = null, indication = null) { webSearch(sug) }.padding(vertical = 9.dp),
+                                            style = SmallText.copy(fontSize = 17.sp), maxLines = 1, overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 }
@@ -1347,7 +1392,7 @@ class MainActivity : ComponentActivity() {
      * The app's icon as drawn in the list (settings → appearance → icons / shape). Themed = the app's monochrome
      * glyph in [fg] (Android 13+; apps without one fall back to gray). Shapes re-mask adaptive icons; others stay as they are.
      */
-    private fun iconOf(app: App, fg: Int) = iconCache.getOrPut("$iconTick:${Look.iconStyle}:${Look.iconShape}:$fg:${app.id}") {
+    private fun iconOf(app: App, fg: Int) = iconCache.getOrPut("$iconTick:${Look.iconPack}:${Look.iconStyle}:${Look.iconShape}:$fg:${app.id}") {
         val px = (48 * resources.displayMetrics.density).toInt()
         // a picked photo (menu → icon): the chosen shape, rounded square for "system"
         iconFile(app).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }?.let { src ->
@@ -1362,7 +1407,7 @@ class MainActivity : ComponentActivity() {
             return@getOrPut (if (app.user != null) badged(out, app.user) else out).asImageBitmap()
         }
         val cn = ComponentName(app.pkg, app.activity)
-        val d = (if (app.user != null) runCatching { launcherApps.resolveActivity(Intent().setComponent(cn), app.user)?.getIcon(0) }.getOrNull() else null)
+        val d = IconPacks.icon(this, Look.iconPack, cn) ?: (if (app.user != null) runCatching { launcherApps.resolveActivity(Intent().setComponent(cn), app.user)?.getIcon(0) }.getOrNull() else null)
             ?: runCatching { packageManager.getActivityIcon(cn) }.getOrElse { packageManager.defaultActivityIcon }
         val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)

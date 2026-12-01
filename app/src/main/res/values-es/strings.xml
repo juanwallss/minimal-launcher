@@ -213,4 +213,22 @@
     <string name="bk_import">restaurar de un archivo</string>
     <string name="bk_saved">guardado. las fotos de fondo no se incluyen</string>
     <string name="bk_failed">no se pudo leer o guardar ese archivo</string>
+    <string name="s_blur">desenfoque</string>
+    <string name="s_text_color">color de letras</string>
+    <string name="tc_auto">automático</string>
+    <string name="tc_white">blanco</string>
+    <string name="tc_cream">crema</string>
+    <string name="tc_sand">arena</string>
+    <string name="tc_mint">menta</string>
+    <string name="tc_sky">cielo</string>
+    <string name="tc_pink">rosa</string>
+    <string name="tc_lilac">lila</string>
+    <string name="tc_ink">tinta</string>
+    <string name="s_icon_pack">paquete de iconos</string>
+    <string name="ip_none">ninguno</string>
+    <string name="s_web_suggest">sugerencias de búsqueda</string>
+    <string name="tm_paper">papel</string>
+    <string name="tm_tide">marea</string>
+    <string name="tm_ember">brasa</string>
+    <string name="tm_moss">musgo</string>
 </resources>

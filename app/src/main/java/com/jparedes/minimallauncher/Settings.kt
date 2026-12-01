@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -91,7 +92,7 @@ internal object Look {
     val veiled get() = background == BG_SYSTEM || background == BG_PHOTO
 
     var background by mutableStateOf(BG_NONE)
-    const val DIM_MIN = 80                 // below this the photo fights with the text
+    const val DIM_MIN = 0                  // 0 = no veil at all (text keeps a soft halo)
     const val DIM_MAX = 98
     var dim by mutableIntStateOf(85)       // % of the theme color laid over the background
     var gray by mutableStateOf(true)       // photo in black & white
@@ -119,6 +120,13 @@ internal object Look {
     const val SHAPE_SYSTEM = 0; const val SHAPE_CIRCLE = 1; const val SHAPE_ROUNDED = 2
     var iconShape by mutableIntStateOf(SHAPE_SYSTEM)
     var veilFade by mutableStateOf(false)   // veil lighter at the top, darkest under the list
+    const val BLUR_MAX = 40
+    var blur by mutableIntStateOf(0)        // dp of blur on the photo / system wallpaper (Android 12+)
+    var textColor by mutableIntStateOf(0)   // home text color, ARGB; 0 = follows dark / light mode
+    val TEXT_COLORS = linkedMapOf("white" to 0xFFF7F6F2.toInt(), "cream" to 0xFFF1E4C8.toInt(), "sand" to 0xFFD8C6A3.toInt(), "mint" to 0xFFBFE3CF.toInt(),
+        "sky" to 0xFFBCD6F0.toInt(), "pink" to 0xFFF2C6D0.toInt(), "lilac" to 0xFFD5CBF2.toInt(), "ink" to 0xFF161514.toInt())
+    var iconPack by mutableStateOf("")      // icon pack package; "" = the apps' own icons
+    var webSuggest by mutableStateOf(true)  // search: suggestions from Google while typing
 
     // what goes under the time
     const val INFO_DATE = "date"; const val INFO_WEATHER = "weather"; const val INFO_RINGER = "ringer"
@@ -151,16 +159,26 @@ internal object Look {
     private fun values(
         bg: String, dim: Int, gray: Boolean, fade: Boolean, gradFrom: Int, gradTo: Int, theme: String,
         iconStyle: Int, iconShape: Int, font: Int, clockStyle: Int, clockSize: Int, textSize: Int, clockTop: Int,
-    ) = org.json.JSONObject().put("bg", bg).put("bgDim", dim).put("bgGray", gray).put("veilFade", fade).put("gradFrom", gradFrom).put("gradTo", gradTo)
+        blur: Int = 0, textColor: Int = 0, iconPack: String = "",
+    ) = org.json.JSONObject().put("blur", blur).put("textColor", textColor).put("iconPack", iconPack).put("bg", bg).put("bgDim", dim).put("bgGray", gray).put("veilFade", fade).put("gradFrom", gradFrom).put("gradTo", gradTo)
         .put("theme", theme).put("iconStyle", iconStyle).put("iconShape", iconShape).put("font", font)
         .put("clockStyle", clockStyle).put("clockSize", clockSize).put("textSize", textSize).put("clockTop", clockTop).toString()
 
     /** The current look in the same form a theme stores it (so "is this theme on?" is a string compare). */
-    fun snapshot() = values(background, dim, gray, veilFade, gradFrom, gradTo, theme, iconStyle, iconShape, font, clockStyle, clockSize, textSize, clockTop)
+    fun snapshot() = values(background, dim, gray, veilFade, gradFrom, gradTo, theme, iconStyle, iconShape, font, clockStyle, clockSize, textSize, clockTop, blur, textColor, iconPack)
 
-    /** Shipped with the app (no photo, so it works anywhere): deep blue→violet gradient, lilac, themed icons, outfit. */
+    /** Shipped with the app (no photo, so they work anywhere). Names come from [BUILTIN_NAMES]. */
     val BUILTIN_THEMES = listOf(
+        // deep blue→violet gradient, lilac, themed icons, outfit
         SavedTheme("builtin:night", "", values(BG_GRADIENT, 85, true, false, 225, 275, "lilac", ICON_THEMED, SHAPE_SYSTEM, 4, 0, 1, 1, 0)),
+        // plain paper: no background, gray icons, fraunces, day clock
+        SavedTheme("builtin:paper", "", values(BG_NONE, 85, true, false, 260, 20, THEME_NONE, ICON_GRAY, SHAPE_SYSTEM, 1, 2, 1, 1, 40)),
+        // sea gradient, sea accent, themed icons, manrope, split clock
+        SavedTheme("builtin:tide", "", values(BG_GRADIENT, 85, true, false, 215, 175, "sea", ICON_THEMED, SHAPE_SYSTEM, 6, 3, 1, 1, 0)),
+        // ember gradient, amber, color icons in circles, montserrat, stacked clock, cream text
+        SavedTheme("builtin:ember", "", values(BG_GRADIENT, 85, true, false, 0, 40, "amber", ICON_COLOR, SHAPE_CIRCLE, 7, 5, 1, 1, 20, textColor = 0xFFF1E4C8.toInt())),
+        // forest gradient, sage, gray rounded icons, jetbrains mono, day progress
+        SavedTheme("builtin:moss", "", values(BG_GRADIENT, 85, true, false, 150, 90, "sage", ICON_GRAY, SHAPE_ROUNDED, 2, 6, 1, 0, 0)),
     )
     var themes by mutableStateOf(emptyList<SavedTheme>()) // the owner's, in the order they were made
     private var files: java.io.File? = null
@@ -187,6 +205,7 @@ internal object Look {
         theme = o.optString("theme", theme); iconStyle = o.optInt("iconStyle", iconStyle); iconShape = o.optInt("iconShape", iconShape)
         font = o.optInt("font", font); clockStyle = o.optInt("clockStyle", clockStyle); clockSize = o.optInt("clockSize", clockSize)
         textSize = o.optInt("textSize", textSize); clockTop = o.optInt("clockTop", clockTop).coerceIn(0, CLOCK_TOP_MAX)
+        blur = o.optInt("blur", blur); textColor = o.optInt("textColor", textColor); iconPack = o.optString("iconPack", iconPack)
         save()
         return withPhoto
     }
@@ -222,6 +241,10 @@ internal object Look {
         iconStyle = p.getInt("iconStyle", if (p.getBoolean("colorIcons", false)) ICON_COLOR else ICON_GRAY) // old on/off migrated
         iconShape = p.getInt("iconShape", SHAPE_SYSTEM)
         veilFade = p.getBoolean("veilFade", false)
+        blur = p.getInt("blur", 0).coerceIn(0, BLUR_MAX)
+        textColor = p.getInt("textColor", 0)
+        iconPack = p.getString("iconPack", "")!!
+        webSuggest = p.getBoolean("webSuggest", true)
         font = p.getInt("font", 0)
         onboarded = p.getBoolean("onboarded", false)
         // saved as what's turned OFF, so items added later show up by default
@@ -243,7 +266,7 @@ internal object Look {
     /** Back to defaults: appearance, home, gestures. Keeps favorites, hidden apps and widgets. */
     fun reset(ctx: Context) {
         val e = prefs?.edit() ?: return
-        (listOf("bg", "bgDim", "bgGray", "gradFrom", "gradTo", "clockSize", "clockStyle", "clockTop", "textSize", "clock24", "barBottom", "barLeft", "barHaptics", "font", "colorIcons", "iconStyle", "iconShape", "veilFade",
+        (listOf("bg", "bgDim", "bgGray", "gradFrom", "gradTo", "clockSize", "clockStyle", "clockTop", "textSize", "clock24", "barBottom", "barLeft", "barHaptics", "font", "colorIcons", "iconStyle", "iconShape", "veilFade", "blur", "textColor", "iconPack", "webSuggest",
             "info", "infoOff", "theme", "showRecents", "showMessages", "showPreviews", "showWidgets", "hideStatusBar") + GESTURE_DEFAULTS.keys.map { "g_$it" })
             .forEach { e.remove(it) }
         e.commit()
@@ -254,6 +277,7 @@ internal object Look {
         val e = prefs?.edit() ?: return
         e.putString("bg", background).putInt("bgDim", dim).putBoolean("bgGray", gray).putInt("gradFrom", gradFrom).putInt("gradTo", gradTo)
             .putInt("clockSize", clockSize).putInt("clockStyle", clockStyle).putInt("clockTop", clockTop).putInt("textSize", textSize).putBoolean("clock24", clock24).putBoolean("barBottom", barBottom).putBoolean("barLeft", barLeft).putInt("barHaptics", barHaptics).putInt("iconStyle", iconStyle).putInt("iconShape", iconShape).putBoolean("veilFade", veilFade).putInt("font", font).putBoolean("onboarded", onboarded).putString("infoOff", (INFO_ALL - info).joinToString(",")).putString("theme", theme).putBoolean("showRecents", showRecents).putBoolean("showMessages", showMessages).putBoolean("showPreviews", showPreviews).putBoolean("showWidgets", showWidgets).putBoolean("hideStatusBar", hideStatusBar)
+            .putInt("blur", blur).putInt("textColor", textColor).putString("iconPack", iconPack).putBoolean("webSuggest", webSuggest)
         gestures.forEach { (g, action) -> e.putString("g_$g", action) }
         e.apply()
     }
@@ -369,6 +393,8 @@ fun SettingsScreen(
         if (pickingAppFor != null) pickingAppFor = null else page = null
     }
 
+    // the settings page keeps the default text colors (a light custom color would vanish on its light background)
+    androidx.compose.runtime.CompositionLocalProvider(LocalPlainText provides true) {
     Box(Modifier.fillMaxSize().background(Bg)) {
         pickingAppFor?.let { g ->
             AppPicker(apps, onPick = { app -> set { Look.gestures[g] = "app:${app.id}" }; pickingAppFor = null }, onCancel = { pickingAppFor = null })
@@ -429,6 +455,7 @@ fun SettingsScreen(
             }
         }
     }
+    }
 }
 
 private val SettingsPage.title get() = when (this) {
@@ -488,6 +515,9 @@ private fun Categories(apps: List<App>, resumeTick: Int, open: (SettingsPage) ->
     })
 }
 
+private val BUILTIN_NAMES = mapOf("builtin:night" to R.string.tm_night, "builtin:paper" to R.string.tm_paper, "builtin:tide" to R.string.tm_tide,
+    "builtin:ember" to R.string.tm_ember, "builtin:moss" to R.string.tm_moss)
+
 @Composable
 private fun AppearancePage(set: (() -> Unit) -> Unit, onPickPhoto: () -> Unit, onBackgroundChanged: () -> Unit, background: ImageBitmap?, onThemeApplied: (Boolean) -> Unit) {
     val sizes = listOf(R.string.s_small, R.string.s_medium, R.string.s_large).map { stringResource(it) }
@@ -516,6 +546,10 @@ private fun AppearancePage(set: (() -> Unit) -> Unit, onPickPhoto: () -> Unit, o
         SectionLabel(stringResource(R.string.s_dim))
         ValueSlider(Look.dim, Look.DIM_MIN, Look.DIM_MAX, "${Look.dim} %") { Look.dim = it }
     }
+    if (Look.veiled && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) Column(Modifier.padding(top = 28.dp)) {
+        SectionLabel(stringResource(R.string.s_blur))
+        ValueSlider(Look.blur, 0, Look.BLUR_MAX, if (Look.blur == 0) stringResource(R.string.s_off) else "${Look.blur} dp", step = 2) { Look.blur = it }
+    }
     if (Look.veiled) Card(Modifier.padding(top = 20.dp), rows = listOfNotNull(
         { Toggle(stringResource(R.string.s_fade), Look.veilFade) { v -> set { Look.veilFade = v } } },
         if (Look.background == Look.BG_PHOTO) ({ Toggle(stringResource(R.string.s_gray), Look.gray) { v -> set { Look.gray = v } } }) else null,
@@ -533,6 +567,15 @@ private fun AppearancePage(set: (() -> Unit) -> Unit, onPickPhoto: () -> Unit, o
         val names = mapOf("amber" to R.string.th_amber, "sage" to R.string.th_sage, "sea" to R.string.th_sea, "rose" to R.string.th_rose, "lilac" to R.string.th_lilac)
         Look.THEMES.forEach { (key, argb) -> ThemeChoice(stringResource(names.getValue(key)), key, Color(argb), set) }
     }
+    Section(stringResource(R.string.s_text_color)) {
+        Choice(stringResource(R.string.tc_auto), Look.textColor == 0) { set { Look.textColor = 0 } }
+        val names = mapOf("white" to R.string.tc_white, "cream" to R.string.tc_cream, "sand" to R.string.tc_sand, "mint" to R.string.tc_mint,
+            "sky" to R.string.tc_sky, "pink" to R.string.tc_pink, "lilac" to R.string.tc_lilac, "ink" to R.string.tc_ink)
+        Look.TEXT_COLORS.forEach { (key, argb) ->
+            Choice(stringResource(names.getValue(key)), Look.textColor == argb,
+                leading = { Box(Modifier.size(9.dp).background(Color(argb), CircleShape).border(0.5.dp, Dim, CircleShape)) }) { set { Look.textColor = argb } }
+        }
+    }
     Column(Modifier.padding(top = 28.dp)) {
         SectionLabel(stringResource(R.string.s_clock_top))
         ValueSlider(Look.clockTop, 0, Look.CLOCK_TOP_MAX, "${Look.clockTop} dp", step = 10) { Look.clockTop = it }
@@ -547,6 +590,12 @@ private fun AppearancePage(set: (() -> Unit) -> Unit, onPickPhoto: () -> Unit, o
         listOf(R.string.ic_gray, R.string.ic_color, R.string.ic_themed, R.string.ic_none).forEachIndexed { i, label ->
             Choice(stringResource(label), Look.iconStyle == i) { set { Look.iconStyle = i } }
         }
+    }
+    val ctx = LocalContext.current
+    val packs = remember { IconPacks.installed(ctx) }
+    if (packs.isNotEmpty() && Look.iconStyle != Look.ICON_NONE) Section(stringResource(R.string.s_icon_pack)) {
+        Choice(stringResource(R.string.ip_none), Look.iconPack.isEmpty()) { set { Look.iconPack = "" } }
+        packs.forEach { (pkg, label) -> Choice(label.lowercase(), Look.iconPack == pkg) { set { Look.iconPack = pkg } } }
     }
     if (Look.iconStyle == Look.ICON_GRAY || Look.iconStyle == Look.ICON_COLOR) Section(stringResource(R.string.s_icon_shape)) {
         listOf(R.string.sh_system, R.string.sh_circle, R.string.sh_rounded).forEachIndexed { i, label ->
@@ -572,7 +621,7 @@ private fun ThemesSection(onApplied: (Boolean) -> Unit) {
     Section(stringResource(R.string.s_themes)) {
         (Look.BUILTIN_THEMES + Look.themes).forEach { t ->
             Choice(
-                if (t.builtIn) stringResource(R.string.tm_night) else t.name, t.values == current,
+                if (t.builtIn) stringResource(BUILTIN_NAMES[t.id] ?: R.string.tm_night) else t.name, t.values == current,
                 onLongClick = if (t.builtIn) null else ({ menu = if (menu == t.id) null else t.id; renaming = null }),
             ) { menu = null; onApplied(Look.applyTheme(t)) }
         }
@@ -623,10 +672,11 @@ private fun Preview(background: ImageBitmap?) {
             },
     ) {
         if (Look.background == Look.BG_PHOTO && background != null) {
-            Image(background, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = if (Look.gray) Grayscale else null)
+            Image(background, null, Modifier.fillMaxSize().blur((Look.blur * 0.55f).dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Rectangle), contentScale = ContentScale.Crop, colorFilter = if (Look.gray) Grayscale else null)
         }
         if (Look.veiled) Box(Modifier.fillMaxSize().background(veilBrush(bg)))
         val now = remember { java.time.LocalDateTime.now() }
+        androidx.compose.runtime.CompositionLocalProvider(LocalPlainText provides false) {
         Column(Modifier.align(Alignment.CenterStart).padding(start = 24.dp)) {
             val style = ClockStyle.entries.getOrElse(Look.clockStyle) { ClockStyle.THIN }
             val time = now.format(java.time.format.DateTimeFormatter.ofPattern(Look.timePattern())).lowercase()
@@ -639,6 +689,7 @@ private fun Preview(background: ImageBitmap?) {
             }
             if (line.isNotEmpty()) BasicText(line, style = SmallText.copy(fontSize = 12.sp))
         }
+    }
     }
 }
 
@@ -657,6 +708,8 @@ private fun HomePage(set: (() -> Unit) -> Unit) {
             { Toggle(stringResource(R.string.s_previews), Look.showPreviews) { v -> set { Look.showPreviews = v } } },
             // off = Android's status bar (time, battery, wifi) stays visible on the home screen
             { Toggle(stringResource(R.string.s_status_bar), !Look.hideStatusBar) { v -> set { Look.hideStatusBar = !v } } },
+            // what you type in search goes to Google for suggestions (only with 2+ letters)
+            { Toggle(stringResource(R.string.s_web_suggest), Look.webSuggest) { v -> set { Look.webSuggest = v } } },
             // optional: with usage access the recents row also sees apps opened from notifications / links
             { LinkRow(stringResource(R.string.p_usage), stringResource(if (ctx.hasUsageAccess()) R.string.state_on else R.string.state_off)) {
                 runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
