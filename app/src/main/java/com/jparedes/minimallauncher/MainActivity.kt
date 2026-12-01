@@ -558,6 +558,13 @@ class MainActivity : ComponentActivity() {
 
     private fun toggleFavorite(app: App) = saveFavorites(if (app.id in favorites) favorites - app.id else favorites + app.id)
 
+    /** Chats for the home message card. A favorite's chat shows in its own row instead (when previews are on). */
+    private val cardMessages: List<Message> get() {
+        val all = NotificationDots.messages.value
+        if (!Look.showPreviews) return all
+        val fav = favorites.map { it.substringBefore('/') }.toSet()
+        return all.filter { it.pkg !in fav }
+    }
     private var expanded by mutableStateOf<String?>(null) // notification key opened as a card in its app's row
     private var expandFocus = false                          // opened by swiping right: focus the reply field
 
@@ -707,7 +714,7 @@ class MainActivity : ComponentActivity() {
             }
             val messageCard: @Composable () -> Unit = {
                     // newest chat notification, answerable in place; only on the clean home view
-                    val msgs = NotificationDots.messages.value
+                    val msgs = cardMessages
                     // appears: room opens, card drops in and settles; a newer chat pushes the old card up and out
                     AnimatedVisibility(
                         clean && Look.showMessages && msgs.isNotEmpty(),
@@ -930,7 +937,7 @@ class MainActivity : ComponentActivity() {
         val haptics = LocalHapticFeedback.current
         val dot = app.pkg in NotificationDots.packages.value
         // newest notification under the name (not the one the message card already shows on the clean home view)
-        val cardKey = if (Look.showMessages && letter == null && query == null) NotificationDots.messages.value.firstOrNull()?.key else null
+        val cardKey = if (Look.showMessages && letter == null && query == null) cardMessages.firstOrNull()?.key else null
         val preview = if (Look.showPreviews) NotificationDots.previews.value[app.pkg]?.takeUnless { it.key == cardKey } else null
         val isHidden = app.id in hidden
         val press = remember { MutableInteractionSource() }
