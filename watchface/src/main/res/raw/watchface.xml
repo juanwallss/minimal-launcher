@@ -52,7 +52,11 @@
 
         <ComplicationSlot slotId="2" displayName="slot_heart" x="235" y="72" width="130" height="40"
             supportedTypes="SHORT_TEXT" isCustomizable="TRUE">
-            <DefaultProviderPolicy defaultSystemProvider="HEART_RATE" defaultSystemProviderType="SHORT_TEXT" />
+            <!-- Samsung Health's heart rate when present; the system's otherwise -->
+            <DefaultProviderPolicy
+                primaryProvider="com.samsung.android.wear.shealth/com.samsung.android.wear.shealth.complications.heartrate.HeartrateComplicationProviderService"
+                primaryProviderType="SHORT_TEXT"
+                defaultSystemProvider="HEART_RATE" defaultSystemProviderType="SHORT_TEXT" />
             <BoundingBox x="0" y="0" width="130" height="40" />
             <Complication type="SHORT_TEXT">
                 <PartText x="0" y="0" width="130" height="40">
