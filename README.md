@@ -35,6 +35,9 @@ Para volver a tu launcher anterior: Ajustes → Aplicaciones → Aplicaciones pr
 - **Bajo la hora**, lo que elijas: fecha, clima, modo de sonido, wifi/datos, batería, próxima alarma, próximo evento, notificaciones.
 - **Responder mensajes desde el inicio** (WhatsApp, Telegram, SMS…) con respuestas sugeridas.
 - **Mini reproductor** cuando suena música.
+- **Carpetas** entre los favoritos, **reordenar** favoritos arrastrando, **renombrar** apps y ponerles una foto como icono.
+- **Atajos** de cada app (desliza a la derecha o mantén pulsada), apps del **perfil de trabajo / Private space / apps duplicadas**.
+- **Copia de seguridad** de los ajustes en un archivo (ajustes → inicio).
 - **Recientes**, **apps ocultas**, fondo propio (foto en blanco y negro o el del sistema), widgets opcionales y barra de estado opcional.
 
 ## Cómo se usa

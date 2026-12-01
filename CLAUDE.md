@@ -67,6 +67,10 @@ All in `SharedPreferences("launcher")`: `favOrder` (ordered favorites), `hidden`
 JSON), `lastPlayer`, and the `Look` keys (`bg`, `bgDim` 80–98, `bgGray`, `clockSize`, `textSize`, `clock24`,
 `barBottom`, `barLeft`, `barHaptics` (0–3), `onboarded`, `font` (index in `FONTS`: jost, fraunces, jetbrains mono, space grotesk, outfit, urbanist, manrope, montserrat, raleway, comfortaa — `Thin` returns the chosen one), `infoOff` (comma list of what's hidden under the time — stored as OFF so new items appear by default; old `info` key migrated), `theme` (none|wall|amber|sage|sea|rose|lilac), `showRecents`, `showMessages`, `showWidgets`, `hideStatusBar` (default true), `g_<gesture>`). Photo background is copied to `filesDir/background.jpg`. Saved themes: `themes` (JSON list of id · name · `Look.snapshot()` values); each theme with a photo keeps its own copy in `filesDir/themes/<id>.jpg`; built-in ones live in `Look.BUILTIN_THEMES`.
 
+Folders: `folders` (JSON `{id: {name, apps:[ids]}}`), listed in `favOrder` as `folder:<id>`. Custom names: `name:<appId>`.
+Custom icons: `filesDir/icons/<sanitized id>.png`. Apps from other profiles (work, Private space, dual apps) have ids
+ending in `@<user serial>` and open through `LauncherApps`. Backup (settings → home) = every pref + custom icons as JSON.
+
 Widget area pages are strings: `w:<appWidgetId>` (other apps' widgets) or `n:agenda|n:music|n:weather` (built-in).
 Gesture actions: `none|lock|notifications|search|camera|torch|app:<pkg>/<activity>`.
 
