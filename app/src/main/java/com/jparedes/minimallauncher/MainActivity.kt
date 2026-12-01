@@ -555,7 +555,10 @@ class MainActivity : ComponentActivity() {
 
     private fun toggleFavorite(app: App) = saveFavorites(if (app.id in favorites) favorites - app.id else favorites + app.id)
 
-    private fun resetView() { letter = null; query = null; menuFor = null; widgetMenu = null; choosingWidget = false; recentMenu = null }
+    private var expanded by mutableStateOf<String?>(null) // notification key opened as a card in its app's row
+    private var expandFocus = false                          // opened by swiping right: focus the reply field
+
+    private fun resetView() { expanded = null; letter = null; query = null; menuFor = null; widgetMenu = null; choosingWidget = false; recentMenu = null }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -917,8 +920,24 @@ class MainActivity : ComponentActivity() {
         val pressed by press.collectIsPressedAsState()
         val pressAlpha by animateFloatAsState(if (pressed) 0.45f else 1f, tween(120), label = "press")
         Column {
-            Row(
+            // tapped (or swiped right): the row opens into the whole notification — conversation and reply field
+            AnimatedContent(
+                preview != null && expanded == preview.key,
+                transitionSpec = { fadeIn(tween(220, delayMillis = 60)) togetherWith fadeOut(tween(120)) using SizeTransform(clip = false) },
+                label = "notifCard",
+            ) { open -> if (open && preview != null) NotificationCard(
+                preview, app.label, iconOf(app, Fg.toArgb()), ago(preview.time), focusReply = expandFocus,
+                onOpen = { openPreview(app, preview) },
+                onDismiss = { NotificationDots.dismiss(preview.key); expanded = null },
+                modifier = Modifier.padding(vertical = 6.dp).padding(end = 12.dp)
+                    .swipeActions(preview.key, onLeft = { NotificationDots.dismiss(preview.key); expanded = null }, onRight = null),
+            ) else Row(
                 Modifier.fillMaxWidth()
+                    // with a notification: swipe left dismisses it, swipe right opens it to reply
+                    .then(if (preview == null) Modifier else Modifier.swipeActions(
+                        preview.key, onLeft = { NotificationDots.dismiss(preview.key) },
+                        onRight = { expandFocus = preview.reply != null; expanded = preview.key },
+                    ))
                     .graphicsLayer { alpha = pressAlpha }
                     .combinedClickable(
                         interactionSource = press, indication = null,
@@ -926,7 +945,7 @@ class MainActivity : ComponentActivity() {
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             menuFor = if (menuFor == app.id) null else app.id
                         },
-                    ) { if (preview == null) open(app) else openPreview(app, preview) }
+                    ) { if (preview == null) open(app) else { expandFocus = false; expanded = preview.key } }
                     .padding(vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(18.dp),
@@ -946,7 +965,7 @@ class MainActivity : ComponentActivity() {
                     }
                     BasicText("›", Modifier.padding(end = 12.dp), style = RowText.copy(color = Dim))
                 }
-            }
+            } }
             AnimatedVisibility(
                 menuFor == app.id,
                 enter = expandVertically(tween(180)) + fadeIn(tween(180)),
@@ -1546,6 +1565,49 @@ internal const val NET_NONE = 0
 internal const val NET_WIFI = 1
 internal const val NET_CELL = 2
 internal const val NET_OTHER = 3 // ethernet, VPN-only…: shown as wifi
+
+/**
+ * Sideways swipe on a notification, like in the shade: it follows the finger; let go past ~96dp to the left and it
+ * slides out and [onLeft] runs (dismiss); to the right it springs back and [onRight] runs (reply). No [onRight] = right
+ * only stretches a little. Input is read outside the moving layer.
+ */
+@Composable
+internal fun Modifier.swipeActions(key: Any?, onLeft: () -> Unit, onRight: (() -> Unit)?): Modifier {
+    val x = remember(key) { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    return pointerInput(key, onRight != null) {
+        val threshold = 96.dp.toPx()
+        var past = false
+        fun back() { scope.launch { x.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow)) } }
+        detectHorizontalDragGestures(
+            onDragStart = { past = false },
+            onDragEnd = {
+                when {
+                    x.value < -threshold -> scope.launch {
+                        x.animateTo(-size.width.toFloat(), tween(180))
+                        onLeft()
+                        delay(1500); x.snapTo(0f) // still here (dismiss refused): come back
+                    }
+                    x.value > threshold && onRight != null -> { back(); onRight() }
+                    else -> back()
+                }
+            },
+            onDragCancel = ::back,
+        ) { change, dx ->
+            change.consume()
+            val next = x.value + dx
+            val to = if (next > 0) (if (onRight == null) next * 0.2f else minOf(next, threshold * 1.4f)) else next
+            val nowPast = to < -threshold || to > threshold
+            if (nowPast && !past) haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+            past = nowPast
+            scope.launch { x.snapTo(to) }
+        }
+    }.graphicsLayer {
+        translationX = x.value
+        if (x.value < 0) alpha = 1f - (-x.value / size.width).coerceIn(0f, 1f) * 0.9f // fades as it leaves
+    }
+}
 
 /** Thin wifi fan or phone-signal bars; arcs/bars above [level] (0–3) are faint. Offline: faint bars crossed out. */
 @Composable

@@ -26,7 +26,16 @@ data class Message(
 )
 
 /** An app's newest notification, shown under its row in the app list. In memory only. */
-data class Preview(val key: String, val title: String, val text: String, val time: Long, val open: PendingIntent?, val autoCancel: Boolean)
+data class Preview(
+    val key: String, val title: String, val text: String, val time: Long, val open: PendingIntent?, val autoCancel: Boolean,
+    val reply: Notification.Action?,
+    val group: Boolean,                              // a group chat: title = conversation name
+    val avatar: android.graphics.drawable.Icon?,     // the notification's large icon (group or contact picture)
+    val lines: List<Line>,                           // chat messages (MessagingStyle), oldest first; empty for other notifications
+)
+
+/** One chat message; [who] null = the phone's owner ("me"). */
+data class Line(val who: String?, val text: String, val icon: android.graphics.drawable.Icon?)
 
 // Which packages have dismissable notifications (dots, • n), plus the newest chat messages for the reply card
 class NotificationDots : NotificationListenerService() {
@@ -57,8 +66,21 @@ class NotificationDots : NotificationListenerService() {
         val text = (e.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: e.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
         // group chat: "conversation" on top, "sender: message" under it
         val body = if (convo != null && who != null && who != convo && !text.startsWith(who)) "${who.removePrefix("$convo: ")}: $text" else text
-        return Preview(sbn.key, title, body, sbn.postTime, sbn.notification.contentIntent, sbn.notification.flags and Notification.FLAG_AUTO_CANCEL != 0)
+        val reply = sbn.notification.actions.orEmpty().firstOrNull { a -> a.remoteInputs?.any { it.allowFreeFormInput } == true }
+        return Preview(
+            sbn.key, title, body, sbn.postTime, sbn.notification.contentIntent, sbn.notification.flags and Notification.FLAG_AUTO_CANCEL != 0,
+            reply, convo != null, sbn.notification.getLargeIcon(), lines(e),
+        )
     }
+
+    // MessagingStyle messages, read straight from the extras bundles (text, sender / sender_person)
+    @Suppress("DEPRECATION")
+    private fun lines(e: Bundle): List<Line> = e.getParcelableArray(Notification.EXTRA_MESSAGES).orEmpty().mapNotNull { p ->
+        val b = p as? Bundle ?: return@mapNotNull null
+        val text = b.getCharSequence("text")?.toString() ?: return@mapNotNull null
+        val person = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) b.getParcelable<android.app.Person>("sender_person") else null
+        Line(person?.name?.toString() ?: b.getCharSequence("sender")?.toString(), text, if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) person?.icon else null)
+    }.takeLast(6)
 
     private fun toMessage(sbn: StatusBarNotification, rankings: RankingMap?): Message? {
         val n = sbn.notification
@@ -92,8 +114,9 @@ class NotificationDots : NotificationListenerService() {
         fun dismiss(key: String) { runCatching { instance?.cancelNotification(key) } }
 
         /** Sends [text] through the app's own reply action, as the notification shade would. */
-        fun reply(ctx: Context, m: Message, text: String, fromSuggestion: Boolean): Boolean {
-            val action = m.reply ?: return false
+        fun reply(ctx: Context, m: Message, text: String, fromSuggestion: Boolean) = reply(ctx, m.reply, text, fromSuggestion)
+        fun reply(ctx: Context, replyAction: Notification.Action?, text: String, fromSuggestion: Boolean): Boolean {
+            val action = replyAction ?: return false
             val inputs = action.remoteInputs
             val results = Bundle().apply { inputs.forEach { putCharSequence(it.resultKey, text) } }
             val intent = Intent().addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
