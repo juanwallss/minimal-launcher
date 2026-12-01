@@ -188,7 +188,7 @@ private const val REQ_PICK = 101
 private const val REQ_BIND = 102
 private const val REQ_CONFIG = 103
 
-data class App(val label: String, val pkg: String, val activity: String) {
+data class App(val label: String, val pkg: String, val activity: String, val installed: Long = 0L) {
     val id = "$pkg/$activity"
     val letter: String = label.firstOrNull()?.uppercaseChar()?.takeIf { it.isLetter() }?.toString() ?: "#"
 }
@@ -582,11 +582,12 @@ class MainActivity : ComponentActivity() {
             val listed = when {
                 q != null -> if (q.isBlank()) emptyList() else apps.filter { it.label.contains(q.trim(), ignoreCase = true) }
                 letter == STAR -> favorites.mapNotNull { id -> apps.find { it.id == id } }
+                letter == MORE -> visible.sortedByDescending { it.installed }.take(12) // newest installs
                 else -> visible.filter { it.letter == letter }
             }
             val clean = letter == null && q == null
             // ★ (favorites) heads the bar when there are any
-            val barLetters = (if (favorites.isNotEmpty()) listOf(STAR) else emptyList()) + visible.map { it.letter }.distinct()
+            val barLetters = (if (favorites.isNotEmpty()) listOf(STAR) else emptyList()) + visible.map { it.letter }.distinct() + MORE
             // Layers: theme color, or photo / system wallpaper with a theme-colored veil so text stays readable
             Box(Modifier.fillMaxSize().then(when (Look.background) {
                 Look.BG_NONE -> Modifier.background(Bg)
@@ -631,7 +632,21 @@ class MainActivity : ComponentActivity() {
                                 val openedAt = remember { SystemClock.uptimeMillis() }
                                 val listState = rememberLazyListState()
                                 LazyColumn(Modifier.fadeEdges(listState), listState) {
-                                    itemsIndexed(listed, key = { _, app -> app.id }) { i, app -> Box(Modifier.enterAnim(i, openedAt)) { AppRow(app) } }
+                                    // ○ (last bar entry): launcher settings, then the newest installs
+                                    if (letter == MORE) item(key = "more") {
+                                        Column(Modifier.enterAnim(0, openedAt)) {
+                                            Row(
+                                                Modifier.fillMaxWidth().clickable(interactionSource = null, indication = null) { settingsOpen = true }.padding(vertical = 9.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                                            ) {
+                                                Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) { MoreIcon(Fg, Modifier.size(14.dp)) }
+                                                BasicText(stringResource(R.string.more_settings), style = RowText)
+                                            }
+                                            BasicText(stringResource(R.string.more_installed), Modifier.padding(top = 20.dp, bottom = 6.dp), style = SmallText.copy(fontSize = 12.sp))
+                                        }
+                                    }
+                                    itemsIndexed(listed, key = { _, app -> app.id }) { i, app -> Box(Modifier.enterAnim(i + 1, openedAt)) { AppRow(app) } }
                                 }
                             }
                         }
@@ -758,7 +773,10 @@ class MainActivity : ComponentActivity() {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         apps = packageManager.queryIntentActivities(intent, 0)
             .filter { it.activityInfo.packageName != packageName }
-            .map { App(it.loadLabel(packageManager).toString(), it.activityInfo.packageName, it.activityInfo.name) }
+            .map {
+                val pkg = it.activityInfo.packageName
+                App(it.loadLabel(packageManager).toString(), pkg, it.activityInfo.name, runCatching { packageManager.getPackageInfo(pkg, 0).firstInstallTime }.getOrDefault(0L))
+            }
             .sortedBy { it.label.lowercase() }
     }
 
@@ -1214,6 +1232,13 @@ private fun photoAccent(bmp: android.graphics.Bitmap): Int? =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) runCatching { android.app.WallpaperColors.fromBitmap(bmp).primaryColor.toArgb() }.getOrNull() else null
 
 internal const val STAR = "★" // bar entry that lists the favorites
+internal const val MORE = "○" // last bar entry: launcher settings + newest installs
+
+/** Thin ring: the last entry of the letter bar. */
+@Composable
+private fun MoreIcon(color: Color, modifier: Modifier) = Canvas(modifier) {
+    drawCircle(color, size.minDimension / 2 - 0.6.dp.toPx(), style = Stroke(1.2.dp.toPx()))
+}
 private val BEND_SIDE = 110.dp  // how far the side bar arcs into the screen at the finger
 private val BEND_BOTTOM = 44.dp // same for the bottom bar (upward)
 
@@ -1241,7 +1266,6 @@ private fun LetterBar(letters: List<String>, selected: String?, horizontal: Bool
     var touch by remember { mutableStateOf<Float?>(null) } // finger position along the strip, null when not touching
     // landscape leaves ~380dp of height for ~22 letters: smaller margins and letters so they all fit
     val tight = LocalConfiguration.current.run { screenWidthDp > screenHeightDp }
-    val big = Look.bigBar && !horizontal && !tight // settings → home → large letters
     val pad = if (horizontal) 0.dp else if (tight) 12.dp else 48.dp
     val strip = Modifier.pointerInput(letters, horizontal) {
         var last: String? = null
@@ -1312,18 +1336,19 @@ private fun LetterBar(letters: List<String>, selected: String?, horizontal: Bool
             if (horizontal) translationY = -bend * BEND_BOTTOM.toPx() else translationX = (if (left) bend else -bend) * BEND_SIDE.toPx()
         }
         val color = if (on) base else androidx.compose.ui.graphics.lerp(base, fg, 0.55f * bend)
-        if (l == STAR) StarIcon(color, bent.size(if (big) 17.dp else if (tight && !horizontal) 10.dp else 12.dp))
+        if (l == STAR) StarIcon(color, bent.size(if (tight && !horizontal) 10.dp else 12.dp))
+        else if (l == MORE) MoreIcon(color, bent.size(if (tight && !horizontal) 7.dp else 8.dp))
         else BasicText(
-            if (big) l else l.lowercase(), bent,
+            l.lowercase(), bent,
             style = TextStyle(
-                color = color, fontFamily = Thin, shadow = shadow, fontSize = if (big) 18.sp else if (tight && !horizontal) 11.sp else 13.sp,
-                fontWeight = if (on || big) FontWeight.Normal else FontWeight.Light,
+                color = color, fontFamily = Thin, shadow = shadow, fontSize = if (tight && !horizontal) 11.sp else 13.sp,
+                fontWeight = if (on) FontWeight.Normal else FontWeight.Light,
             ),
         )
     }
     BoxWithConstraints(if (horizontal) Modifier.fillMaxWidth().height(40.dp) else Modifier.width(44.dp).fillMaxHeight()) {
         // side bar: compact 22dp cells, sitting low (thumb reach) — not stretched over the whole height
-        val stripH = minOf(maxHeight - pad * 2, (if (big) 36.dp else 22.dp) * letters.size)
+        val stripH = minOf(maxHeight - pad * 2, 22.dp * letters.size)
         val top = pad + (maxHeight - pad * 2 - stripH) * 0.8f
         if (horizontal) {
             // fixed-width cells so the strip doesn't shift when the selected letter grows
@@ -1377,6 +1402,7 @@ private fun LetterBar(letters: List<String>, selected: String?, horizontal: Bool
                 contentAlignment = Alignment.Center,
             ) {
                 if (shown == STAR) StarIcon(Bg, Modifier.size(26.dp))
+                else if (shown == MORE) MoreIcon(Bg, Modifier.size(16.dp))
                 else BasicText(shown.uppercase(), style = TextStyle(color = Bg, fontSize = 30.sp, fontFamily = Thin, fontWeight = FontWeight.Normal))
             }
         }

@@ -58,9 +58,10 @@
     <string name="gr_ember">brasa</string>
     <string name="gr_aurora">aurora</string>
     <string name="s_dim">atenuar</string>
+    <string name="more_settings">ajustes de minimal</string>
+    <string name="more_installed">instaladas recientemente</string>
     <string name="s_fade">más oscuro abajo</string>
     <string name="s_color_icons">íconos a color</string>
-    <string name="s_bar_big">letras grandes</string>
     <string name="s_gray">blanco y negro</string>
     <string name="s_on">sí</string>
     <string name="s_off">no</string>
