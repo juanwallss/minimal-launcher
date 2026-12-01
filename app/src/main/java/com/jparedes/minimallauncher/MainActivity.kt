@@ -231,6 +231,7 @@ internal fun gradientBrush(from: Int = Look.gradFrom, to: Int = Look.gradTo): an
 }
 /** Theme accent (settings → appearance → theme): clock, chosen letter, bubble, underlines. Plain [Fg] when no theme. */
 internal val Accent @Composable get(): Color {
+    if (customText) return Color(Look.textColor) // a chosen text color wins: clock, picked letter, bubble too
     val dark = isSystemInDarkTheme()
     val ctx = LocalContext.current
     val raw = when (val t = Look.theme) {
@@ -675,6 +676,7 @@ class MainActivity : ComponentActivity() {
                 Image(it, null, Modifier.fillMaxSize().blur(Look.blur.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Rectangle), contentScale = ContentScale.Crop, colorFilter = if (Look.gray) Grayscale else null)
             }
             if (Look.veiled && Look.dim > 0) Box(Modifier.fillMaxSize().background(veilBrush(Bg)))
+            if (Look.background == Look.BG_GRADIENT && Look.gradDim > 0) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = Look.gradDim / 100f)))
             // system wallpaper: the window blurs what's behind it (Android 12+, when the phone allows cross-window blur)
             LaunchedEffect(Look.background, Look.blur) { applyWindowBlur() }
             // icon pack: read its map off the main thread, then redraw the icons

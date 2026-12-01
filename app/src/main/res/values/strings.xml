@@ -231,4 +231,6 @@
     <string name="tm_tide">tide</string>
     <string name="tm_ember">ember</string>
     <string name="tm_moss">moss</string>
+    <string name="s_blur_system">this phone can’t blur the system wallpaper. choose “photo…” with the same picture to blur it</string>
+    <string name="s_blur_photo">to blur a picture, choose “photo…”</string>
 </resources>

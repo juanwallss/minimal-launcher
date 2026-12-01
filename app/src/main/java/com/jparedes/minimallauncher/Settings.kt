@@ -122,6 +122,7 @@ internal object Look {
     var veilFade by mutableStateOf(false)   // veil lighter at the top, darkest under the list
     const val BLUR_MAX = 40
     var blur by mutableIntStateOf(0)        // dp of blur on the photo / system wallpaper (Android 12+)
+    var gradDim by mutableIntStateOf(0)     // gradient background darkened by this % (0–90)
     var textColor by mutableIntStateOf(0)   // home text color, ARGB; 0 = follows dark / light mode
     val TEXT_COLORS = linkedMapOf("white" to 0xFFF7F6F2.toInt(), "cream" to 0xFFF1E4C8.toInt(), "sand" to 0xFFD8C6A3.toInt(), "mint" to 0xFFBFE3CF.toInt(),
         "sky" to 0xFFBCD6F0.toInt(), "pink" to 0xFFF2C6D0.toInt(), "lilac" to 0xFFD5CBF2.toInt(), "ink" to 0xFF161514.toInt())
@@ -242,6 +243,7 @@ internal object Look {
         iconShape = p.getInt("iconShape", SHAPE_SYSTEM)
         veilFade = p.getBoolean("veilFade", false)
         blur = p.getInt("blur", 0).coerceIn(0, BLUR_MAX)
+        gradDim = p.getInt("gradDim", 0).coerceIn(0, 90)
         textColor = p.getInt("textColor", 0)
         iconPack = p.getString("iconPack", "")!!
         webSuggest = p.getBoolean("webSuggest", true)
@@ -266,7 +268,7 @@ internal object Look {
     /** Back to defaults: appearance, home, gestures. Keeps favorites, hidden apps and widgets. */
     fun reset(ctx: Context) {
         val e = prefs?.edit() ?: return
-        (listOf("bg", "bgDim", "bgGray", "gradFrom", "gradTo", "clockSize", "clockStyle", "clockTop", "textSize", "clock24", "barBottom", "barLeft", "barHaptics", "font", "colorIcons", "iconStyle", "iconShape", "veilFade", "blur", "textColor", "iconPack", "webSuggest",
+        (listOf("bg", "bgDim", "bgGray", "gradFrom", "gradTo", "clockSize", "clockStyle", "clockTop", "textSize", "clock24", "barBottom", "barLeft", "barHaptics", "font", "colorIcons", "iconStyle", "iconShape", "veilFade", "blur", "gradDim", "textColor", "iconPack", "webSuggest",
             "info", "infoOff", "theme", "showRecents", "showMessages", "showPreviews", "showWidgets", "hideStatusBar") + GESTURE_DEFAULTS.keys.map { "g_$it" })
             .forEach { e.remove(it) }
         e.commit()
@@ -277,7 +279,7 @@ internal object Look {
         val e = prefs?.edit() ?: return
         e.putString("bg", background).putInt("bgDim", dim).putBoolean("bgGray", gray).putInt("gradFrom", gradFrom).putInt("gradTo", gradTo)
             .putInt("clockSize", clockSize).putInt("clockStyle", clockStyle).putInt("clockTop", clockTop).putInt("textSize", textSize).putBoolean("clock24", clock24).putBoolean("barBottom", barBottom).putBoolean("barLeft", barLeft).putInt("barHaptics", barHaptics).putInt("iconStyle", iconStyle).putInt("iconShape", iconShape).putBoolean("veilFade", veilFade).putInt("font", font).putBoolean("onboarded", onboarded).putString("infoOff", (INFO_ALL - info).joinToString(",")).putString("theme", theme).putBoolean("showRecents", showRecents).putBoolean("showMessages", showMessages).putBoolean("showPreviews", showPreviews).putBoolean("showWidgets", showWidgets).putBoolean("hideStatusBar", hideStatusBar)
-            .putInt("blur", blur).putInt("textColor", textColor).putString("iconPack", iconPack).putBoolean("webSuggest", webSuggest)
+            .putInt("blur", blur).putInt("gradDim", gradDim).putInt("textColor", textColor).putString("iconPack", iconPack).putBoolean("webSuggest", webSuggest)
         gestures.forEach { (g, action) -> e.putString("g_$g", action) }
         e.apply()
     }
@@ -541,15 +543,24 @@ private fun AppearancePage(set: (() -> Unit) -> Unit, onPickPhoto: () -> Unit, o
         // custom: drag either end's hue
         HueSlider(Look.gradFrom) { Look.gradFrom = it }
         HueSlider(Look.gradTo) { Look.gradTo = it }
+        Column(Modifier.padding(top = 28.dp)) {
+            SectionLabel(stringResource(R.string.s_dim))
+            ValueSlider(Look.gradDim, 0, 90, "${Look.gradDim} %") { Look.gradDim = it }
+        }
     }
     if (Look.veiled) Column(Modifier.padding(top = 28.dp)) {
         SectionLabel(stringResource(R.string.s_dim))
         ValueSlider(Look.dim, Look.DIM_MIN, Look.DIM_MAX, "${Look.dim} %") { Look.dim = it }
     }
-    if (Look.veiled && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) Column(Modifier.padding(top = 28.dp)) {
+    // photo: blurred here. System wallpaper: only phones with cross-window blur on can blur it (many Samsungs can't)
+    val ctx = LocalContext.current
+    val canBlur = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S && (Look.background == Look.BG_PHOTO ||
+        Look.background == Look.BG_SYSTEM && ctx.getSystemService(android.view.WindowManager::class.java).isCrossWindowBlurEnabled)
+    if (canBlur) Column(Modifier.padding(top = 28.dp)) {
         SectionLabel(stringResource(R.string.s_blur))
         ValueSlider(Look.blur, 0, Look.BLUR_MAX, if (Look.blur == 0) stringResource(R.string.s_off) else "${Look.blur} dp", step = 2) { Look.blur = it }
-    }
+    } else if (Look.background == Look.BG_SYSTEM || Look.background == Look.BG_GRADIENT)
+        BasicText(stringResource(if (Look.background == Look.BG_SYSTEM) R.string.s_blur_system else R.string.s_blur_photo), Modifier.padding(top = 20.dp, start = 4.dp), style = SmallText.copy(fontSize = 13.sp))
     if (Look.veiled) Card(Modifier.padding(top = 20.dp), rows = listOfNotNull(
         { Toggle(stringResource(R.string.s_fade), Look.veilFade) { v -> set { Look.veilFade = v } } },
         if (Look.background == Look.BG_PHOTO) ({ Toggle(stringResource(R.string.s_gray), Look.gray) { v -> set { Look.gray = v } } }) else null,
@@ -591,7 +602,6 @@ private fun AppearancePage(set: (() -> Unit) -> Unit, onPickPhoto: () -> Unit, o
             Choice(stringResource(label), Look.iconStyle == i) { set { Look.iconStyle = i } }
         }
     }
-    val ctx = LocalContext.current
     val packs = remember { IconPacks.installed(ctx) }
     if (packs.isNotEmpty() && Look.iconStyle != Look.ICON_NONE) Section(stringResource(R.string.s_icon_pack)) {
         Choice(stringResource(R.string.ip_none), Look.iconPack.isEmpty()) { set { Look.iconPack = "" } }
@@ -674,7 +684,8 @@ private fun Preview(background: ImageBitmap?) {
         if (Look.background == Look.BG_PHOTO && background != null) {
             Image(background, null, Modifier.fillMaxSize().blur((Look.blur * 0.55f).dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Rectangle), contentScale = ContentScale.Crop, colorFilter = if (Look.gray) Grayscale else null)
         }
-        if (Look.veiled) Box(Modifier.fillMaxSize().background(veilBrush(bg)))
+        if (Look.veiled && Look.dim > 0) Box(Modifier.fillMaxSize().background(veilBrush(bg)))
+        if (Look.background == Look.BG_GRADIENT && Look.gradDim > 0) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = Look.gradDim / 100f)))
         val now = remember { java.time.LocalDateTime.now() }
         androidx.compose.runtime.CompositionLocalProvider(LocalPlainText provides false) {
         Column(Modifier.align(Alignment.CenterStart).padding(start = 24.dp)) {

@@ -231,4 +231,6 @@
     <string name="tm_tide">marea</string>
     <string name="tm_ember">brasa</string>
     <string name="tm_moss">musgo</string>
+    <string name="s_blur_system">este teléfono no puede desenfocar el fondo del sistema. elige “foto…” con la misma imagen para desenfocarla</string>
+    <string name="s_blur_photo">para desenfocar una imagen, elige “foto…”</string>
 </resources>
