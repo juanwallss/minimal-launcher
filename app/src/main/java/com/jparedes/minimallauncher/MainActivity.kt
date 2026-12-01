@@ -70,6 +70,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -710,7 +711,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
             }
-            val homeGesturesMod = if (clean) Modifier.pointerInput(Unit) { homeGestures() } else Modifier
+            val homeGesturesMod = if (clean) Modifier.pointerInput(Unit) { homeGestures() }.then(homeMotion) else Modifier // input outside the moving layer
             // two panes in landscape, and on any screen 600 dp+ wide (unfolded Fold, tablets)
             val cfg = LocalConfiguration.current
             val wide = cfg.screenWidthDp > cfg.screenHeightDp || cfg.screenWidthDp >= 600
@@ -812,26 +813,51 @@ class MainActivity : ComponentActivity() {
 
     // Clean home view: swipe down → notifications, swipe up → search, double tap → lock
     // Each gesture runs whatever action is chosen for it in settings (Look.gestures)
+    // The home content follows the finger a little (rubber band) and springs back; double tap gives a small press.
+    private val pull = Animatable(Offset.Zero, Offset.VectorConverter)
+    private val pulse = Animatable(1f)
+    private val homeMotion = Modifier.graphicsLayer {
+        translationX = pull.value.x; translationY = pull.value.y
+        scaleX = pulse.value; scaleY = pulse.value
+    }
+
     private suspend fun PointerInputScope.homeGestures() = coroutineScope {
         val threshold = 80.dp.toPx()
-        launch { detectTapGestures(onDoubleTap = { runGesture("double") }) }
+        val maxPull = 44.dp.toPx()
+        fun rubber(d: Float) = maxPull * kotlin.math.tanh(d / (maxPull * 2.5f))
+        // only directions that do something move the content
+        fun follow(dx: Float, dy: Float) {
+            val g = if (dx != 0f) (if (dx > 0) "right" else "left") else (if (dy > 0) "down" else "up")
+            if ((Look.gestures[g] ?: "none") == "none") return
+            launch { pull.snapTo(Offset(rubber(dx), rubber(dy))) }
+        }
+        fun release() { launch { pull.animateTo(Offset.Zero, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow)) } }
+        fun fire(g: String) { window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY); runGesture(g) }
+        launch {
+            detectTapGestures(onDoubleTap = {
+                if ((Look.gestures["double"] ?: "none") != "none") launch { pulse.animateTo(0.97f, tween(70)); pulse.animateTo(1f, spring(dampingRatio = 0.5f)) }
+                runGesture("double")
+            })
+        }
         launch {
             var dragged = 0f
             var fired = false
-            detectHorizontalDragGestures(onDragStart = { dragged = 0f; fired = false }) { change, dx ->
+            detectHorizontalDragGestures(onDragStart = { dragged = 0f; fired = false }, onDragEnd = ::release, onDragCancel = ::release) { change, dx ->
                 dragged += dx
+                follow(dragged, 0f)
                 if (fired) return@detectHorizontalDragGestures
-                if (dragged > threshold) { fired = true; change.consume(); runGesture("right") }
-                if (dragged < -threshold) { fired = true; change.consume(); runGesture("left") }
+                if (dragged > threshold) { fired = true; change.consume(); fire("right") }
+                if (dragged < -threshold) { fired = true; change.consume(); fire("left") }
             }
         }
         var dragged = 0f
         var fired = false
-        detectVerticalDragGestures(onDragStart = { dragged = 0f; fired = false }) { change, dy ->
+        detectVerticalDragGestures(onDragStart = { dragged = 0f; fired = false }, onDragEnd = ::release, onDragCancel = ::release) { change, dy ->
             dragged += dy
+            follow(0f, dragged)
             if (fired) return@detectVerticalDragGestures
-            if (dragged > threshold) { fired = true; change.consume(); runGesture("down") }
-            if (dragged < -threshold) { fired = true; change.consume(); runGesture("up") }
+            if (dragged > threshold) { fired = true; change.consume(); fire("down") }
+            if (dragged < -threshold) { fired = true; change.consume(); fire("up") }
         }
     }
 
