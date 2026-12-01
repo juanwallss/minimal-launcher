@@ -4,10 +4,10 @@ Reorder favorites by dragging,home,must,yes,yes,menu → move; drag rows; done
 Suggested apps below favorites,home,should,yes,partial,Minimal shows recently opened; not most used
 Tap clock / date opens alarms / calendar,home,should,yes,yes,
 Wave alphabet scroller,app list,must,yes,yes,
-Accented letters grouped (É under E; Ñ own letter),app list,could,yes,no,first char taken as-is: É makes its own letter
+Accented letters grouped (É under E; Ñ own letter),app list,could,yes,yes,
 Swipe up to search,search,must,yes,yes,
-Search ignores accents,search,could,yes,no,plain contains()
-Web search / suggestions from the search field,search,should,yes,no,
+Search ignores accents,search,could,yes,yes,
+Web search / suggestions from the search field,search,should,yes,partial,web search row and Go key; no suggestions
 Calculator in search,search,could,yes,no,
 Swipe down for notification shade,notifications,must,yes,yes,
 Swipe right on an app: its notifications and shortcuts,notifications,must,yes,yes,with a notification it opens it; without one the menu with shortcuts
@@ -16,7 +16,7 @@ Reply from home,notifications,must,yes,yes,
 Long-press notification to silence the app,notifications,could,yes,no,
 Notification summary (batched every few hours),notifications,could,yes,no,beta in Niagara
 App shortcuts (LauncherApps shortcuts),actions,should,yes,yes,up to 4 in the app menu
-Pop-up folders,folders,should,yes,no,
+Pop-up folders,folders,should,yes,yes,in favorites; open in place
 Widgets on home,widgets,should,yes,yes,
 Widget stack (swipe between widgets),widgets,could,yes,yes,widget pages
 Widgets inside pop-ups,widgets,could,yes,no,
@@ -37,11 +37,11 @@ Hide status bar,appearance,could,yes,yes,
 Wallpaper blur,appearance,could,yes,no,Minimal has dim + grayscale
 Third-party icon packs,icons,should,yes,no,
 Built-in icon styles,icons,could,yes,yes,gray/color/themed/none + shapes
-Rename an app / change its icon,icons,should,yes,no,
+Rename an app / change its icon,icons,should,yes,yes,icon from a gallery photo
 Hide apps,privacy,must,yes,yes,
-Work profile / Private space / dual apps,app list,should,yes,no,only the main user's apps are listed
+Work profile / Private space / dual apps,app list,should,yes,yes,with badge; Samsung Secure Folder stays separate (its own launcher)
 Usage reminders (Usage Breaker),productivity,could,yes,no,
-Backup and restore settings to a file,backup,should,yes,no,
+Backup and restore settings to a file,backup,should,yes,yes,no background photos
 Share a theme as a file,appearance,could,yes,no,
 Lock home layout,home,could,yes,no,
 Community themes,appearance,could,yes,skip,their Discord community

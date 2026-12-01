@@ -200,4 +200,17 @@
     <string name="s_reset_confirm">tap again to reset</string>
     <string name="fav_move">move</string>
     <string name="fav_done">done</string>
+    <string name="folder">folder</string>
+    <string name="folder_default">folder</string>
+    <string name="folder_new">new folder</string>
+    <string name="folder_out">take out of folder</string>
+    <string name="folder_ungroup">ungroup</string>
+    <string name="icon_pick">icon</string>
+    <string name="icon_reset">original icon</string>
+    <string name="web_search">search “%1$s” on the web</string>
+    <string name="s_backup">backup</string>
+    <string name="bk_export">save to a file</string>
+    <string name="bk_import">restore from a file</string>
+    <string name="bk_saved">saved. background photos aren’t included</string>
+    <string name="bk_failed">couldn’t read or save that file</string>
 </resources>

@@ -200,4 +200,17 @@
     <string name="s_reset_confirm">toca otra vez para restablecer</string>
     <string name="fav_move">mover</string>
     <string name="fav_done">listo</string>
+    <string name="folder">carpeta</string>
+    <string name="folder_default">carpeta</string>
+    <string name="folder_new">carpeta nueva</string>
+    <string name="folder_out">sacar de la carpeta</string>
+    <string name="folder_ungroup">desarmar</string>
+    <string name="icon_pick">icono</string>
+    <string name="icon_reset">icono original</string>
+    <string name="web_search">buscar “%1$s” en la web</string>
+    <string name="s_backup">copia de seguridad</string>
+    <string name="bk_export">guardar en un archivo</string>
+    <string name="bk_import">restaurar de un archivo</string>
+    <string name="bk_saved">guardado. las fotos de fondo no se incluyen</string>
+    <string name="bk_failed">no se pudo leer o guardar ese archivo</string>
 </resources>

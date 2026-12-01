@@ -683,6 +683,64 @@ private fun HomePage(set: (() -> Unit) -> Unit) {
         // each one toggles on its own
         Look.INFO_ALL.forEach { k -> Choice(stringResource(names.getValue(k)), k in Look.info) { set { Look.info = if (k in Look.info) Look.info - k else Look.info + k } } }
     }
+    BackupSection()
+}
+
+/** Backup file: every launcher pref (typed) plus custom app icons as base64. Background photos aren't included. */
+internal fun exportBackup(ctx: Context): String {
+    val prefs = org.json.JSONObject()
+    ctx.getSharedPreferences("launcher", Context.MODE_PRIVATE).all.forEach { (k, v) ->
+        if (k == "weather" || v == null) return@forEach // a cache, refetched
+        val t = when (v) { is Boolean -> "b"; is Int -> "i"; is Long -> "l"; is Float -> "f"; is Set<*> -> "set"; else -> "s" }
+        prefs.put(k, org.json.JSONObject().put("t", t).put("v", if (v is Set<*>) org.json.JSONArray(v.toList()) else v))
+    }
+    val icons = org.json.JSONObject()
+    java.io.File(ctx.filesDir, "icons").listFiles()?.forEach { icons.put(it.name, android.util.Base64.encodeToString(it.readBytes(), android.util.Base64.NO_WRAP)) }
+    return org.json.JSONObject().put("minimal", 1).put("prefs", prefs).put("icons", icons).toString()
+}
+
+/** Replaces every launcher pref with the file's; false (nothing changed) if it isn't a Minimal backup. */
+internal fun importBackup(ctx: Context, text: String): Boolean = runCatching {
+    val o = org.json.JSONObject(text)
+    require(o.has("minimal"))
+    val pr = o.getJSONObject("prefs")
+    val e = ctx.getSharedPreferences("launcher", Context.MODE_PRIVATE).edit().clear()
+    pr.keys().forEach { k ->
+        val x = pr.getJSONObject(k)
+        when (x.getString("t")) {
+            "b" -> e.putBoolean(k, x.getBoolean("v"))
+            "i" -> e.putInt(k, x.getInt("v"))
+            "l" -> e.putLong(k, x.getLong("v"))
+            "f" -> e.putFloat(k, x.getDouble("v").toFloat())
+            "set" -> x.getJSONArray("v").let { a -> e.putStringSet(k, (0 until a.length()).map(a::getString).toSet()) }
+            else -> e.putString(k, x.getString("v"))
+        }
+    }
+    e.commit()
+    val dir = java.io.File(ctx.filesDir, "icons").apply { mkdirs() }
+    o.optJSONObject("icons")?.let { ic ->
+        ic.keys().forEach { n -> if ('/' !in n && !n.startsWith(".")) java.io.File(dir, n).writeBytes(android.util.Base64.decode(ic.getString(n), android.util.Base64.DEFAULT)) }
+    }
+    true
+}.getOrDefault(false)
+
+@Composable
+private fun BackupSection() {
+    val ctx = LocalContext.current
+    var msg by remember { mutableStateOf<Int?>(null) }
+    val save = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) msg = if (runCatching { ctx.contentResolver.openOutputStream(uri)!!.use { it.write(exportBackup(ctx).toByteArray()) } }.isSuccess) R.string.bk_saved else R.string.bk_failed
+    }
+    val open = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val text = runCatching { ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() } }.getOrNull()
+        if (text != null && importBackup(ctx, text)) (ctx as? android.app.Activity)?.recreate() else msg = R.string.bk_failed
+    }
+    Section(stringResource(R.string.s_backup)) {
+        Choice(stringResource(R.string.bk_export), false) { save.launch("minimal-${java.time.LocalDate.now()}.json") }
+        Choice(stringResource(R.string.bk_import), false) { open.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }
+    }
+    msg?.let { BasicText(stringResource(it), Modifier.padding(top = 10.dp, start = 4.dp), style = SmallText) }
 }
 
 @Composable

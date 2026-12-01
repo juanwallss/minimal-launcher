@@ -195,10 +195,25 @@ private const val REQ_PICK = 101
 private const val REQ_BIND = 102
 private const val REQ_CONFIG = 103
 
-data class App(val label: String, val pkg: String, val activity: String, val installed: Long = 0L) {
-    val id = "$pkg/$activity"
-    val letter: String = label.firstOrNull()?.uppercaseChar()?.takeIf { it.isLetter() }?.toString() ?: "#"
+/** [user] is null for the phone's own apps; work profile / Private space / Samsung's dual apps carry theirs (ids end in @serial). */
+data class App(val label: String, val pkg: String, val activity: String, val installed: Long = 0L, val user: android.os.UserHandle? = null, val serial: Long = 0L) {
+    val id = if (user == null) "$pkg/$activity" else "$pkg/$activity@$serial"
+    val letter: String = letterOf(label)
 }
+
+/** Text without accents, for search and A–Z grouping ("Éxito" files under E). */
+internal fun fold(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+
+/** First letter, accent folded; Ñ keeps its own letter (after N). */
+private fun letterOf(label: String): String {
+    val c = label.firstOrNull()?.uppercaseChar() ?: return "#"
+    if (c == 'Ñ') return "Ñ"
+    return fold(c.toString()).firstOrNull()?.uppercaseChar()?.takeIf { it.isLetter() }?.toString() ?: "#"
+}
+
+/** A pop-up folder in the favorites: its name and its apps' ids, in order. Favorites list it as "folder:<id>". */
+data class Folder(val name: String, val apps: List<String>)
+internal const val FOLDER = "folder:"
 
 // Palette / type — tweak here
 // Follows the phone's dark mode: warm off-white on near-black, or the inverse by day
@@ -277,6 +292,15 @@ class MainActivity : ComponentActivity() {
     private val prefs by lazy { getSharedPreferences("launcher", MODE_PRIVATE) }
     private var favorites by mutableStateOf(emptyList<String>()) // ordered app ids
     private var moving by mutableStateOf(false) // favorites in reorder mode: drag rows, "done" ends it
+    private var folders by mutableStateOf(mapOf<String, Folder>()) // folder id → folder (pref "folders", JSON)
+    private var openFolder by mutableStateOf<String?>(null) // folder shown open in the favorites
+    private var renaming by mutableStateOf<String?>(null)   // app id, or "folder:<id>", whose name is being edited
+    private var iconTick by mutableIntStateOf(0)            // bumps when a custom icon changes, so rows redraw
+    private var iconFor: App? = null
+    private val pickIcon = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val app = iconFor ?: return@registerForActivityResult
+        if (uri != null) saveIcon(app, uri)
+    }
     private var resumes by mutableStateOf(0) // bumps on every resume so the status line refreshes
     private val askAny = registerForActivityResult(ActivityResultContracts.RequestPermission()) { resumes++ }
     private val askHome = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { resumes++ }
@@ -573,7 +597,7 @@ class MainActivity : ComponentActivity() {
     private var expanded by mutableStateOf<String?>(null) // notification key opened as a card in its app's row
     private var expandFocus = false                          // opened by swiping right: focus the reply field
 
-    private fun resetView() { if (moving) { moving = false; saveFavorites(favorites) }; expanded = null; letter = null; query = null; menuFor = null; widgetMenu = null; choosingWidget = false; recentMenu = null }
+    private fun resetView() { if (moving) { moving = false; saveFavorites(favorites) }; openFolder = null; renaming = null; expanded = null; letter = null; query = null; menuFor = null; widgetMenu = null; choosingWidget = false; recentMenu = null }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -601,8 +625,8 @@ class MainActivity : ComponentActivity() {
             val visible = apps.filter { it.id !in hidden }
             val q = query
             val listed = when {
-                q != null -> if (q.isBlank()) emptyList() else apps.filter { it.label.contains(q.trim(), ignoreCase = true) }
-                letter == STAR -> favorites.mapNotNull { id -> apps.find { it.id == id } }
+                q != null -> if (q.isBlank()) emptyList() else fold(q.trim()).let { f -> apps.filter { fold(it.label).contains(f, ignoreCase = true) } }
+                letter == STAR -> favAppIds().mapNotNull { id -> apps.find { it.id == id } }
                 letter == MORE -> visible.sortedByDescending { it.installed }.take(8) // newest installs
                 else -> visible.filter { it.letter == letter }
             }
@@ -694,6 +718,14 @@ class MainActivity : ComponentActivity() {
                                         item(key = "installedLabel") { sectionLabel(R.string.more_installed) }
                                         items(listed, key = { "i:" + it.id }) { AppRow(it) }
                                     } else items(listed, key = { it.id }) { AppRow(it) }
+                                    // nothing installed by that name, or not what you meant: the web
+                                    if (q != null && q.isNotBlank()) item(key = "web") {
+                                        BasicText(
+                                            stringResource(R.string.web_search, q.trim()),
+                                            Modifier.fillMaxWidth().clickable(interactionSource = null, indication = null) { webSearch(q) }.padding(vertical = 12.dp),
+                                            style = RowText.copy(color = Dim), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                                 }
                             }
@@ -768,7 +800,7 @@ class MainActivity : ComponentActivity() {
                 val side = if (Look.barLeft && !Look.barBottom) Modifier.padding(start = 8.dp, end = 20.dp) else Modifier.padding(start = 36.dp)
                 if (!wide) Column(Modifier.weight(1f).then(homeGesturesMod).then(side).padding(top = if (picking) 0.dp else if (replying) 12.dp else 40.dp + Look.clockTop.dp)) {
                     if (!picking && !replying) Clock()
-                    if (q != null) SearchField(q) { listed.firstOrNull()?.let(::open) }
+                    if (q != null) SearchField(q) { listed.firstOrNull()?.let(::open) ?: webSearch(q) }
                     messageCard()
                     listPane(Modifier.weight(1f))
                     recentsRow()
@@ -786,7 +818,7 @@ class MainActivity : ComponentActivity() {
                         Spacer(Modifier.height(20.dp))
                     }
                     Column(Modifier.weight(1.3f).fillMaxHeight().padding(start = 24.dp, top = 12.dp)) {
-                        if (q != null) SearchField(q) { listed.firstOrNull()?.let(::open) }
+                        if (q != null) SearchField(q) { listed.firstOrNull()?.let(::open) ?: webSearch(q) }
                         if (!roomy) messageCard()
                         listPane(Modifier.weight(1f))
                     }
@@ -816,16 +848,121 @@ class MainActivity : ComponentActivity() {
         override fun onPackagesUnavailable(packageNames: Array<out String>, user: android.os.UserHandle, replacing: Boolean) = changed(*packageNames)
     }
 
+    private val userManager by lazy { getSystemService(android.os.UserManager::class.java) }
+    private var profileKey = "" // profiles and their paused/locked state when the list was built
+
+    private fun currentProfileKey() = runCatching {
+        launcherApps.profiles.joinToString { "${userManager.getSerialNumberForUser(it)}:${userManager.isQuietModeEnabled(it)}" }
+    }.getOrDefault("")
+
+    // Every profile the launcher may show: the phone's own, work, Private space (when unlocked), Samsung's dual apps.
+    // A paused work profile or a locked Private space shows nothing. Renamed apps take their "name:<id>" label.
     private fun reloadApps() {
         appsDirty = false
-        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        apps = packageManager.queryIntentActivities(intent, 0)
-            .filter { it.activityInfo.packageName != packageName }
-            .map {
-                val pkg = it.activityInfo.packageName
-                App(it.loadLabel(packageManager).toString(), pkg, it.activityInfo.name, runCatching { packageManager.getPackageInfo(pkg, 0).firstInstallTime }.getOrDefault(0L))
+        profileKey = currentProfileKey()
+        val me = android.os.Process.myUserHandle()
+        apps = launcherApps.profiles.flatMap { user ->
+            val other = user != me
+            if (other && runCatching { userManager.isQuietModeEnabled(user) }.getOrDefault(false)) return@flatMap emptyList()
+            val serial = if (other) userManager.getSerialNumberForUser(user) else 0L
+            runCatching { launcherApps.getActivityList(null, user) }.getOrDefault(emptyList())
+                .filter { other || it.componentName.packageName != packageName }
+                .map { info ->
+                    val app = App(info.label.toString(), info.componentName.packageName, info.componentName.className, info.firstInstallTime, user.takeIf { other }, serial)
+                    prefs.getString("name:${app.id}", null)?.let { app.copy(label = it) } ?: app
+                }
+        }.sortedBy { fold(it.label).lowercase() }
+    }
+
+    /** Favorites plus the apps inside their folders. */
+    private fun favAppIds() = favorites.flatMap { id -> if (id.startsWith(FOLDER)) folders[id.removePrefix(FOLDER)]?.apps.orEmpty() else listOf(id) }
+
+    private fun loadFolders() {
+        folders = runCatching {
+            val o = org.json.JSONObject(prefs.getString("folders", "{}")!!)
+            o.keys().asSequence().associateWith { k ->
+                o.getJSONObject(k).let { f -> Folder(f.getString("name"), f.getJSONArray("apps").let { a -> (0 until a.length()).map(a::getString) }) }
             }
-            .sortedBy { it.label.lowercase() }
+        }.getOrDefault(emptyMap())
+    }
+
+    /** Stores [fs] and [fav]; folders left empty disappear from both. */
+    private fun saveFolders(fs: Map<String, Folder>, fav: List<String> = favorites) {
+        val empty = fs.filterValues { it.apps.isEmpty() }.keys
+        folders = fs - empty
+        val o = org.json.JSONObject()
+        folders.forEach { (k, f) -> o.put(k, org.json.JSONObject().put("name", f.name).put("apps", org.json.JSONArray(f.apps))) }
+        prefs.edit().putString("folders", o.toString()).apply()
+        saveFavorites(fav.filterNot { it.startsWith(FOLDER) && it.removePrefix(FOLDER) in empty })
+    }
+
+    private fun folderOf(appId: String) = folders.entries.firstOrNull { appId in it.value.apps }?.key
+
+    /** Moves an app into folder [target] (null = a new folder that takes the app's place in the favorites). */
+    private fun moveToFolder(appId: String, target: String?) {
+        val from = folderOf(appId)
+        var fs = folders.mapValues { (k, f) -> if (k == from) f.copy(apps = f.apps - appId) else f }
+        var fav = favorites
+        if (target == null) {
+            val fid = "f${System.currentTimeMillis()}"
+            val at = fav.indexOf(appId).takeIf { it >= 0 } ?: fav.size
+            fav = fav.toMutableList().apply { add(at, FOLDER + fid) }
+            fs = fs + (fid to Folder(getString(R.string.folder_default), listOf(appId)))
+        } else fs[target]?.let { fs = fs + (target to it.copy(apps = it.apps + appId)) }
+        saveFolders(fs, fav - appId)
+    }
+
+    /** Back to the favorites, right after its folder. */
+    private fun takeOutOfFolder(appId: String) {
+        val from = folderOf(appId) ?: return
+        val at = favorites.indexOf(FOLDER + from) + 1
+        saveFolders(folders.mapValues { (k, f) -> if (k == from) f.copy(apps = f.apps - appId) else f },
+            favorites.toMutableList().apply { add(at.coerceIn(0, size), appId) })
+    }
+
+    /** Folder gone; its apps take its place in the favorites. */
+    private fun ungroup(fid: String) {
+        val f = folders[fid] ?: return
+        val fav = favorites.flatMap { if (it == FOLDER + fid) f.apps else listOf(it) }
+        saveFolders(folders.mapValues { (k, v) -> if (k == fid) v.copy(apps = emptyList()) else v }, fav)
+    }
+
+    /** Custom name; blank restores the app's own. Folders: "folder:<id>". */
+    private fun setName(id: String, name: String) {
+        renaming = null
+        if (id.startsWith(FOLDER)) {
+            val fid = id.removePrefix(FOLDER)
+            folders[fid]?.let { saveFolders(folders + (fid to it.copy(name = name.trim().ifEmpty { getString(R.string.folder_default) }))) }
+            return
+        }
+        prefs.edit().apply { if (name.isBlank()) remove("name:$id") else putString("name:$id", name.trim()) }.apply()
+        reloadApps()
+    }
+
+    private fun iconFile(app: App) = File(filesDir, "icons/" + app.id.replace(Regex("[^A-Za-z0-9._@-]"), "_") + ".png")
+
+    /** A photo from the gallery becomes the app's icon: center square, 192 px, kept in filesDir/icons. */
+    private fun saveIcon(app: App, uri: Uri) {
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o) }
+                    o.inSampleSize = maxOf(1, minOf(o.outWidth, o.outHeight) / 384); o.inJustDecodeBounds = false
+                    val src = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o) } ?: return@runCatching
+                    val side = minOf(src.width, src.height)
+                    val sq = Bitmap.createScaledBitmap(Bitmap.createBitmap(src, (src.width - side) / 2, (src.height - side) / 2, side, side), 192, 192, true)
+                    iconFile(app).apply { parentFile?.mkdirs() }.outputStream().use { sq.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                }
+            }
+            iconTick++
+        }
+    }
+
+    private fun webSearch(q: String) {
+        if (q.isBlank()) return
+        val ok = runCatching { startActivity(Intent(Intent.ACTION_WEB_SEARCH).putExtra(android.app.SearchManager.QUERY, q.trim()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+        if (!ok) safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(q.trim()))))
     }
 
     override fun onDestroy() {
@@ -844,7 +981,8 @@ class MainActivity : ComponentActivity() {
         resetView() // pressing Home always lands on the clean clock view
         applyStatusBar()
         hidden = prefs.getStringSet("hidden", emptySet())!!.toSet()
-        if (appsDirty) reloadApps()
+        if (appsDirty || currentProfileKey() != profileKey) reloadApps() // also when work apps are paused / Private space locks
+        loadFolders()
         // Ordered list; first run migrates the old unordered set alphabetically
         favorites = prefs.getString("favOrder", null)?.split("\n")?.filter { it.isNotEmpty() }
             ?: prefs.getStringSet("favorites", emptySet())!!.sortedBy { id -> apps.find { it.id == id }?.label?.lowercase() ?: id }
@@ -916,9 +1054,7 @@ class MainActivity : ComponentActivity() {
             action == "search" -> query = ""
             action == "camera" -> safeStart(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
             action == "torch" -> toggleTorch()
-            action.startsWith("app:") -> action.removePrefix("app:").split("/").let { (pkg, cls) ->
-                safeStart(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(pkg, cls))
-            }
+            action.startsWith("app:") -> apps.find { it.id == action.removePrefix("app:") }?.let(::open)
         }
     }
 
@@ -1001,7 +1137,8 @@ class MainActivity : ComponentActivity() {
                     alpha = if (isHidden) 0.4f else if (Look.iconStyle == Look.ICON_GRAY) 0.8f else 1f, colorFilter = IconFilter,
                 )
                 val name = app.label.lowercase().replaceFirstChar { it.uppercase() }
-                if (preview == null) BasicText(name + if (dot) "  •" else "", style = if (isHidden) RowText.copy(color = Dim) else RowText)
+                if (renaming == app.id) NameField(app.label, Modifier.weight(1f)) { setName(app.id, it) }
+                else if (preview == null) BasicText(name + if (dot) "  •" else "", style = if (isHidden) RowText.copy(color = Dim) else RowText)
                 else {
                     // name · age, then title and two lines of text, like a notification but in the row
                     Column(Modifier.weight(1f)) {
@@ -1019,7 +1156,8 @@ class MainActivity : ComponentActivity() {
             ) {
                 Column(Modifier.padding(bottom = 12.dp)) {
                 // the app's own shortcuts (new chat, navigate home…), like a long-press on the stock launcher
-                val shortcuts = remember(app.pkg) { shortcutsOf(app.pkg) }
+                val shortcuts = remember(app.id) { shortcutsOf(app) }
+                var choosingFolder by remember { mutableStateOf(false) }
                 shortcuts.forEach { sc ->
                     BasicText(
                         (sc.shortLabel ?: sc.longLabel ?: "").toString().lowercase(),
@@ -1035,14 +1173,29 @@ class MainActivity : ComponentActivity() {
                     }
                     if (app.id in favorites && favorites.size > 1 && letter == null && query == null) MenuItem(stringResource(R.string.fav_move)) { moving = true }
                     if (preview != null) MenuItem(stringResource(R.string.notif_dismiss)) { NotificationDots.dismiss(preview.key) }
+                    if (choosingFolder) {
+                        // where to: a new folder or one of the existing ones
+                        FolderChoice(stringResource(R.string.folder_new)) { moveToFolder(app.id, null) }
+                        folders.forEach { (fid, f) -> if (app.id !in f.apps) FolderChoice(f.name) { moveToFolder(app.id, fid) } }
+                    } else {
+                    if (folderOf(app.id) != null) MenuItem(stringResource(R.string.folder_out)) { takeOutOfFolder(app.id) }
+                    else BasicText(stringResource(R.string.folder), Modifier.clickable(interactionSource = null, indication = null) { choosingFolder = true }.padding(vertical = 6.dp), style = SmallText)
+                    MenuItem(stringResource(R.string.tm_rename)) { renaming = app.id }
+                    val custom = remember(iconTick, app.id) { iconFile(app).exists() }
+                    MenuItem(stringResource(if (custom) R.string.icon_reset else R.string.icon_pick)) {
+                        if (custom) { iconFile(app).delete(); iconTick++ }
+                        else { iconFor = app; pickIcon.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                    }
                     MenuItem(stringResource(R.string.info)) {
-                        safeStart(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${app.pkg}")))
+                        if (app.user != null) runCatching { launcherApps.startAppDetailsActivity(ComponentName(app.pkg, app.activity), app.user, null, null) }
+                        else safeStart(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${app.pkg}")))
                     }
                     MenuItem(stringResource(if (app.id in hidden) R.string.show else R.string.hide)) {
                         hidden = toggle(hidden, app, "hidden")
                     }
                     MenuItem(stringResource(R.string.uninstall)) {
-                        safeStart(Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.pkg}")))
+                        safeStart(Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.pkg}")).apply { app.user?.let { putExtra(Intent.EXTRA_USER, it) } })
+                    }
                     }
                 }
                 }
@@ -1051,12 +1204,12 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Manifest and dynamic shortcuts of [pkg]; empty unless Minimal is the default home app (only it may read them). */
-    private fun shortcutsOf(pkg: String): List<android.content.pm.ShortcutInfo> = runCatching {
+    private fun shortcutsOf(app: App): List<android.content.pm.ShortcutInfo> = runCatching {
         if (!launcherApps.hasShortcutHostPermission()) return emptyList()
-        val q = android.content.pm.LauncherApps.ShortcutQuery().setPackage(pkg).setQueryFlags(
+        val q = android.content.pm.LauncherApps.ShortcutQuery().setPackage(app.pkg).setQueryFlags(
             android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC
         )
-        launcherApps.getShortcuts(q, android.os.Process.myUserHandle()).orEmpty()
+        launcherApps.getShortcuts(q, app.user ?: android.os.Process.myUserHandle()).orEmpty()
             .filter { it.isEnabled }.sortedWith(compareBy({ it.isDynamic }, { it.rank })).take(4)
     }.getOrDefault(emptyList())
 
@@ -1067,22 +1220,24 @@ class MainActivity : ComponentActivity() {
         var dragId by remember { mutableStateOf<String?>(null) }
         var dragY by remember { mutableFloatStateOf(0f) }
         LazyColumn(Modifier.fadeEdges(state), state) {
-            items(favorites.mapNotNull { id -> apps.find { it.id == id } }, key = { it.id }) { app ->
-                val dragging = dragId == app.id
+            val entries = favorites.filter { id -> if (id.startsWith(FOLDER)) id.removePrefix(FOLDER) in folders else apps.any { it.id == id } }
+            items(entries, key = { it }) { id ->
+                val app = apps.find { it.id == id }
+                val dragging = dragId == id
                 Box(
                     Modifier.animateItem(placementSpec = if (dragging) null else spring(stiffness = Spring.StiffnessMediumLow))
                         .zIndex(if (dragging) 1f else 0f)
                         .graphicsLayer { if (dragging) { translationY = dragY; scaleX = 1.03f; scaleY = 1.03f } },
                 ) {
-                    AppRow(app)
+                    if (app != null) AppRow(app) else FolderRow(id.removePrefix(FOLDER))
                     if (moving) {
                         BasicText("≡", Modifier.align(Alignment.CenterEnd).padding(end = 16.dp), style = RowText.copy(color = Dim))
                         // ponytail: swaps after 60% of this row's own height; rows with notification previews are taller
-                        Box(Modifier.matchParentSize().pointerInput(app.id) {
+                        Box(Modifier.matchParentSize().pointerInput(id) {
                             detectDragGestures(
                                 onDragStart = {
-                                    favorites = favorites.filter { id -> apps.any { it.id == id } } // drop uninstalled ids so swaps are visible
-                                    dragId = app.id; dragY = 0f
+                                    favorites = entries // drop uninstalled ids so swaps are visible
+                                    dragId = id; dragY = 0f
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                 },
                                 onDragEnd = { dragId = null; dragY = 0f },
@@ -1090,7 +1245,7 @@ class MainActivity : ComponentActivity() {
                             ) { change, d ->
                                 change.consume()
                                 dragY += d.y
-                                val i = favorites.indexOf(app.id)
+                                val i = favorites.indexOf(id)
                                 val h = size.height * 0.6f
                                 val to = if (dragY > h && i < favorites.lastIndex) i + 1 else if (dragY < -h && i > 0) i - 1 else return@detectDragGestures
                                 favorites = favorites.toMutableList().apply { add(to, removeAt(i)) }
@@ -1112,6 +1267,71 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Inline name editor (rename an app or a folder): done saves, blank restores the original. */
+    @Composable
+    private fun NameField(initial: String, modifier: Modifier, onDone: (String) -> Unit) {
+        var text by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(initial, androidx.compose.ui.text.TextRange(initial.length))) }
+        val focus = remember { FocusRequester() }
+        LaunchedEffect(Unit) { focus.requestFocus() }
+        BasicTextField(
+            text, { text = it }, modifier.focusRequester(focus),
+            textStyle = RowText, cursorBrush = SolidColor(Fg), singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { onDone(text.text) }),
+        )
+    }
+
+    @Composable
+    private fun FolderChoice(label: String, onClick: () -> Unit) = BasicText(
+        label,
+        Modifier.clickable(interactionSource = null, indication = null) { menuFor = null; onClick() }.padding(vertical = 6.dp),
+        style = SmallText.copy(color = Fg),
+    )
+
+    /** A folder among the favorites: up to four tiny icons and its name; tap opens it in place, long-press for its menu. */
+    @Composable
+    private fun FolderRow(fid: String) {
+        val f = folders[fid] ?: return
+        val inside = f.apps.mapNotNull { id -> apps.find { it.id == id } }
+        val haptics = LocalHapticFeedback.current
+        val open = openFolder == fid
+        val dot = inside.any { it.pkg in NotificationDots.packages.value }
+        Column {
+            Row(
+                Modifier.fillMaxWidth().combinedClickable(
+                    interactionSource = null, indication = null,
+                    onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuFor = if (menuFor == FOLDER + fid) null else FOLDER + fid },
+                ) { openFolder = if (open) null else fid; menuFor = null }.padding(vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                if (Look.iconStyle != Look.ICON_NONE) Box(Modifier.size(30.dp)) {
+                    inside.take(4).forEachIndexed { i, a ->
+                        Image(
+                            iconOf(a, Fg.toArgb()), null,
+                            Modifier.size(14.dp).offset(x = if (i % 2 == 0) 0.dp else 16.dp, y = if (i < 2) 0.dp else 16.dp),
+                            alpha = if (Look.iconStyle == Look.ICON_GRAY) 0.8f else 1f, colorFilter = IconFilter,
+                        )
+                    }
+                }
+                if (renaming == FOLDER + fid) NameField(f.name, Modifier.weight(1f)) { setName(FOLDER + fid, it) }
+                else BasicText(f.name.lowercase().replaceFirstChar { it.uppercase() } + if (dot && !open) "  •" else "", style = RowText)
+                if (renaming != FOLDER + fid) BasicText(if (open) "‹" else "${inside.size}", style = RowText.copy(color = Dim, fontSize = Look.textSp.sp * 0.7f))
+            }
+            AnimatedVisibility(menuFor == FOLDER + fid, enter = expandVertically(tween(180)) + fadeIn(tween(180)), exit = shrinkVertically(tween(150)) + fadeOut(tween(120))) {
+                FlowRow(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                    MenuItem(stringResource(R.string.tm_rename)) { renaming = FOLDER + fid }
+                    if (favorites.size > 1) MenuItem(stringResource(R.string.fav_move)) { moving = true }
+                    MenuItem(stringResource(R.string.folder_ungroup)) { ungroup(fid) }
+                }
+            }
+            // open: its apps, indented under it
+            AnimatedVisibility(open && !moving, enter = expandVertically(tween(200)) + fadeIn(tween(200)), exit = shrinkVertically(tween(160)) + fadeOut(tween(120))) {
+                Column(Modifier.padding(start = 22.dp)) { inside.forEach { key(it.id) { AppRow(it) } } }
+            }
+        }
+    }
+
     @Composable
     private fun MenuItem(label: String, onClick: () -> Unit) = BasicText(
         label,
@@ -1127,10 +1347,23 @@ class MainActivity : ComponentActivity() {
      * The app's icon as drawn in the list (settings → appearance → icons / shape). Themed = the app's monochrome
      * glyph in [fg] (Android 13+; apps without one fall back to gray). Shapes re-mask adaptive icons; others stay as they are.
      */
-    private fun iconOf(app: App, fg: Int) = iconCache.getOrPut("${Look.iconStyle}:${Look.iconShape}:$fg:${app.id}") {
-        val d = runCatching { packageManager.getActivityIcon(ComponentName(app.pkg, app.activity)) }
-            .getOrElse { packageManager.defaultActivityIcon }
+    private fun iconOf(app: App, fg: Int) = iconCache.getOrPut("$iconTick:${Look.iconStyle}:${Look.iconShape}:$fg:${app.id}") {
         val px = (48 * resources.displayMetrics.density).toInt()
+        // a picked photo (menu → icon): the chosen shape, rounded square for "system"
+        iconFile(app).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }?.let { src ->
+            val out = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+            Canvas(out).apply {
+                clipPath(android.graphics.Path().apply {
+                    if (Look.iconShape == Look.SHAPE_CIRCLE) addCircle(px / 2f, px / 2f, px / 2f, android.graphics.Path.Direction.CW)
+                    else addRoundRect(0f, 0f, px.toFloat(), px.toFloat(), px * 0.24f, px * 0.24f, android.graphics.Path.Direction.CW)
+                })
+                drawBitmap(src, null, android.graphics.Rect(0, 0, px, px), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+            }
+            return@getOrPut (if (app.user != null) badged(out, app.user) else out).asImageBitmap()
+        }
+        val cn = ComponentName(app.pkg, app.activity)
+        val d = (if (app.user != null) runCatching { launcherApps.resolveActivity(Intent().setComponent(cn), app.user)?.getIcon(0) }.getOrNull() else null)
+            ?: runCatching { packageManager.getActivityIcon(cn) }.getOrElse { packageManager.defaultActivityIcon }
         val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val adaptive = d as? android.graphics.drawable.AdaptiveIconDrawable
@@ -1149,13 +1382,20 @@ class MainActivity : ComponentActivity() {
             }
             else -> { d.setBounds(0, 0, px, px); d.draw(c) }
         }
-        if (themed && mono == null) { // no glyph: gray, baked in (themed icons get no filter)
+        val out = if (themed && mono == null) { // no glyph: gray, baked in (themed icons get no filter)
             val gray = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
             Canvas(gray).drawBitmap(bmp, 0f, 0f, android.graphics.Paint().apply {
                 colorFilter = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply { setSaturation(0f) })
             })
-            gray.asImageBitmap()
-        } else bmp.asImageBitmap()
+            gray
+        } else bmp
+        (if (app.user != null) badged(out, app.user) else out).asImageBitmap()
+    }
+
+    /** The profile's badge (briefcase, lock, dual-app mark) on an icon from another profile. */
+    private fun badged(b: Bitmap, user: android.os.UserHandle): Bitmap {
+        val d = packageManager.getUserBadgedIcon(android.graphics.drawable.BitmapDrawable(resources, b), user)
+        return Bitmap.createBitmap(b.width, b.height, Bitmap.Config.ARGB_8888).also { d.setBounds(0, 0, b.width, b.height); d.draw(Canvas(it)) }
     }
 
 
@@ -1409,7 +1649,8 @@ class MainActivity : ComponentActivity() {
     private fun safeStart(intent: Intent) = runCatching { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 
     private fun open(app: App) {
-        safeStart(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(app.pkg, app.activity))
+        if (app.user != null) runCatching { launcherApps.startMainActivity(ComponentName(app.pkg, app.activity), app.user, null, null) }
+        else safeStart(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(app.pkg, app.activity))
         // launcher's own history: used for the recents row when usage access isn't granted
         val history = listOf(app.id) + (prefs.getString("recent", "")!!.split("\n").filter { it.isNotEmpty() && it != app.id })
         prefs.edit().putString("recent", history.take(12).joinToString("\n")).apply()
@@ -1423,9 +1664,9 @@ class MainActivity : ComponentActivity() {
 
     private fun loadRecents() {
         // snapshot UI state on the main thread, do the work on a background thread
-        val byPkg = apps.associateBy { it.pkg }
+        val byPkg = apps.reversed().associateBy { it.pkg } // the phone's own app wins over a dual / work copy
         val byId = apps.associateBy { it.id }
-        val fav = favorites
+        val fav = favAppIds().toSet()
         val hid = hidden
         lifecycleScope.launch {
             val ordered = withContext(Dispatchers.Default) {
