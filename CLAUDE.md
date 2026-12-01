@@ -119,4 +119,5 @@ Release builds can't update a debug install (different signature): uninstall fir
 3. `git push`, then `gh release create vX.Y.Z app/build/outputs/apk/release/app-release.apk#minimal-X.Y.Z.apk
    --title "Minimal X.Y.Z" --notes …` (notes in Spanish: what's new since the last release, and that it installs on
    top of the previous one without losing settings). Attach the APK as `minimal-X.Y.Z.apk`.
-4. `./gradlew installDebug` on the owner's phone so it runs the same code.
+4. `./gradlew installFast` (+ `adb shell cmd package compile -m speed -f com.jparedes.minimallauncher`) on the owner's phone so it
+   runs the same code at release speed (the phone has the debug-signed install; a release build can't update it).
