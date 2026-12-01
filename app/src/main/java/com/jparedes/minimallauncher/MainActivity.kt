@@ -555,7 +555,6 @@ class MainActivity : ComponentActivity() {
 
     private fun toggleFavorite(app: App) = saveFavorites(if (app.id in favorites) favorites - app.id else favorites + app.id)
 
-    private var barHeld by mutableStateOf(false) // finger on the letter bar
     private var expanded by mutableStateOf<String?>(null) // notification key opened as a card in its app's row
     private var expandFocus = false                          // opened by swiping right: focus the reply field
 
@@ -636,36 +635,20 @@ class MainActivity : ComponentActivity() {
                                 LazyColumn(Modifier.fadeEdges(favState), favState) { items(favorites.mapNotNull { id -> apps.find { it.id == id } }, key = { it.id }) { AppRow(it) } }
                             }
                             else if (alphabet) {
-                                // a letter: while the finger is on the bar, just that letter's apps (swapping as it slides);
-                                // on release the rest of the A–Z list (letter headers) appears around them, starting at that letter
+                                // a letter: every app A–Z with letter headers, jumped to that letter (sliding the bar scrolls along)
                                 val groups = remember(visible) { visible.groupBy { it.letter } }
                                 val headerAt = remember(groups) {
                                     var i = 0
                                     groups.mapValues { (_, list) -> i.also { i += 1 + list.size } }
                                 }
-                                val header: @Composable (String) -> Unit = { l ->
-                                    BasicText(l, Modifier.padding(top = 18.dp, bottom = 4.dp), style = RowText.copy(color = if (l == letter) Accent else Fg, fontWeight = FontWeight.Normal))
-                                }
-                                AnimatedContent(
-                                    if (barHeld) letter else null, // null = the whole list
-                                    transitionSpec = {
-                                        if (targetState == null) fadeIn(tween(280, delayMillis = 40)) togetherWith fadeOut(tween(100))
-                                        else (fadeIn(tween(140)) + slideInVertically(tween(180, easing = FastOutSlowInEasing)) { it / 12 }) togetherWith fadeOut(tween(90))
-                                    },
-                                    label = "letterList",
-                                ) { held ->
-                                    if (held != null) LazyColumn {
-                                        item(key = "h:$held") { header(held) }
-                                        items(groups[held].orEmpty(), key = { it.id }) { AppRow(it) }
-                                    } else {
-                                        val allState = rememberLazyListState(headerAt[letter] ?: 0)
-                                        LaunchedEffect(letter) { headerAt[letter]?.let { allState.scrollToItem(it) } }
-                                        LazyColumn(Modifier.fadeEdges(allState), allState) {
-                                            groups.forEach { (l, list) ->
-                                                item(key = "h:$l") { header(l) }
-                                                items(list, key = { it.id }) { AppRow(it) }
-                                            }
+                                val allState = rememberLazyListState()
+                                LaunchedEffect(letter) { headerAt[letter]?.let { allState.scrollToItem(it) } }
+                                LazyColumn(Modifier.fadeEdges(allState), allState) {
+                                    groups.forEach { (l, list) ->
+                                        item(key = "h:$l") {
+                                            BasicText(l, Modifier.padding(top = 18.dp, bottom = 4.dp), style = RowText.copy(color = if (l == letter) Accent else Fg, fontWeight = FontWeight.Normal))
                                         }
+                                        items(list, key = { it.id }) { AppRow(it) }
                                     }
                                 }
                             }
@@ -721,7 +704,7 @@ class MainActivity : ComponentActivity() {
             }
             val bottomBar: @Composable () -> Unit = {
                     if (Look.barBottom) Box(Modifier.padding(top = 12.dp, end = 20.dp)) {
-                        LetterBar(barLetters, letter, horizontal = true, onTouch = { barHeld = it }) { letter = it; query = null; menuFor = null }
+                        LetterBar(barLetters, letter, horizontal = true) { letter = it; query = null; menuFor = null }
                     }
             }
             val messageCard: @Composable () -> Unit = {
@@ -756,7 +739,7 @@ class MainActivity : ComponentActivity() {
             val wide = cfg.screenWidthDp > cfg.screenHeightDp || cfg.screenWidthDp >= 600
             val roomy = wide && cfg.screenHeightDp >= 600 // tall enough for the message card under the clock
             Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                if (Look.barLeft && !Look.barBottom) LetterBar(barLetters, letter, left = true, onTouch = { barHeld = it }) { letter = it; query = null; menuFor = null }
+                if (Look.barLeft && !Look.barBottom) LetterBar(barLetters, letter, left = true) { letter = it; query = null; menuFor = null }
                 val side = if (Look.barLeft && !Look.barBottom) Modifier.padding(start = 8.dp, end = 20.dp) else Modifier.padding(start = 36.dp)
                 if (!wide) Column(Modifier.weight(1f).then(homeGesturesMod).then(side).padding(top = if (alphabet) 0.dp else 40.dp + Look.clockTop.dp)) {
                     if (!alphabet) Clock()
@@ -783,7 +766,7 @@ class MainActivity : ComponentActivity() {
                         listPane(Modifier.weight(1f))
                     }
                 }
-                if (!Look.barBottom && !Look.barLeft) LetterBar(barLetters, letter, onTouch = { barHeld = it }) { letter = it; query = null; menuFor = null }
+                if (!Look.barBottom && !Look.barLeft) LetterBar(barLetters, letter) { letter = it; query = null; menuFor = null }
             }
             } // home
             } // settings ↔ home
@@ -1407,11 +1390,9 @@ private fun StarIcon(color: Color, modifier: Modifier) = Canvas(modifier) {
 // A–Z strip: vertical at the right edge, or horizontal above the favorites (settings → letter bar).
 // Tap or slide along it to pick a letter; while touching, a bubble with the letter follows the finger.
 @Composable
-private fun LetterBar(letters: List<String>, selected: String?, horizontal: Boolean = false, left: Boolean = false, onTouch: (Boolean) -> Unit = {}, onSelect: (String) -> Unit) {
+private fun LetterBar(letters: List<String>, selected: String?, horizontal: Boolean = false, left: Boolean = false, onSelect: (String) -> Unit) {
     val haptics = LocalHapticFeedback.current
     var touch by remember { mutableStateOf<Float?>(null) } // finger position along the strip, null when not touching
-    val held = touch != null
-    LaunchedEffect(held) { onTouch(held) }
     // landscape leaves ~380dp of height for ~22 letters: smaller margins and letters so they all fit
     val tight = LocalConfiguration.current.run { screenWidthDp > screenHeightDp }
     val pad = if (horizontal) 0.dp else if (tight) 12.dp else 48.dp
