@@ -476,7 +476,7 @@ class MainActivity : ComponentActivity() {
                 WeatherWidget(
                     hasPermission = hasLocation(), weather = weather, loading = weatherLoading,
                     onAsk = { askLocation.launch(Manifest.permission.ACCESS_COARSE_LOCATION) },
-                    onRefresh = { refreshWeather(force = true) },
+                    onOpen = ::openWeatherApp,
                 )
             }
             null -> {
@@ -992,11 +992,11 @@ class MainActivity : ComponentActivity() {
                     ) { safeStart(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR)) },
                     style = SmallText.copy(fontSize = 16.sp),
                 )
-                // current temperature with a sun / cloud / rain glyph; tap refreshes it
+                // current temperature with a sun / cloud / rain glyph; tap opens the weather app (forecast)
                 val wx = weather
                 val wxCode = weatherTestCode ?: wx?.code
                 if (Look.INFO_WEATHER in info && wx != null && wxCode != null && style != ClockStyle.SPLIT) Row(
-                    Modifier.padding(start = if (date.isEmpty()) 0.dp else 14.dp).clickable(interactionSource = null, indication = null) { refreshWeather(force = true) },
+                    Modifier.padding(start = if (date.isEmpty()) 0.dp else 14.dp).clickable(interactionSource = null, indication = null) { openWeatherApp() },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val kind = weatherKind(wxCode)
@@ -1172,6 +1172,13 @@ class MainActivity : ComponentActivity() {
     private fun expandNotifications() = runCatching {
         val sb = getSystemService("statusbar")
         Class.forName("android.app.StatusBarManager").getMethod("expandNotificationsPanel").invoke(sb)
+    }
+
+    // Samsung Weather (no launcher icon): its own "open app" action, else its detail screen; elsewhere just refresh ours
+    private fun openWeatherApp() {
+        val opened = listOf("com.samsung.android.weather.intent.action.internal.APP", "com.samsung.android.weather.intent.action.DETAIL")
+            .any { safeStart(Intent(it).setPackage("com.sec.android.daemonapp")).isSuccess }
+        if (!opened) refreshWeather(force = true)
     }
 
     private fun safeStart(intent: Intent) = runCatching { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }

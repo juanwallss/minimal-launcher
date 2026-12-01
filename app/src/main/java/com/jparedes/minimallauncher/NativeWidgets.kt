@@ -433,8 +433,8 @@ suspend fun Context.fetchWeather(): Weather? = withContext(Dispatchers.IO) {
 
 /** [weather] null + [loading] = fetching; null + !loading = failed. */
 @Composable
-fun WeatherWidget(hasPermission: Boolean, weather: Weather?, loading: Boolean, onAsk: () -> Unit, onRefresh: () -> Unit) {
-    Column(Modifier.fillMaxSize().tap(if (hasPermission) onRefresh else onAsk)) {
+fun WeatherWidget(hasPermission: Boolean, weather: Weather?, loading: Boolean, onAsk: () -> Unit, onOpen: () -> Unit) {
+    Column(Modifier.fillMaxSize().tap(if (hasPermission) onOpen else onAsk)) {
         Header(stringResource(R.string.widget_weather))
         when {
             !hasPermission -> Hint(stringResource(R.string.weather_ask), onAsk)
