@@ -90,6 +90,19 @@
             <Variant mode="AMBIENT" target="alpha" value="0" />
         </ComplicationSlot>
 
+        <!--
+          Keeps every time/date source any style uses connected all the time (invisible). Samsung's watch face runtime
+          crashes (ConcurrentModificationException) when switching styles in the editor makes it connect / disconnect
+          sources; with them always in use, a style change only swaps elements.
+        -->
+        <PartText x="0" y="0" width="1" height="1" alpha="0">
+            <Text>
+                <Font family="jost_light" size="1" color="#00000000">
+                    <Template>%s%s%s%s%s%s%s%s%s<Parameter expression="[DAY_OF_WEEK_F]" /><Parameter expression="[DAY_OF_WEEK_S]" /><Parameter expression="[DAY]" /><Parameter expression="[MONTH_F]" /><Parameter expression="[MONTH_S]" /><Parameter expression="[HOUR_0_11]" /><Parameter expression="[MINUTE]" /><Parameter expression="[SECOND]" /><Parameter expression="[SECOND_MILLISECOND]" /></Template>
+                </Font>
+            </Text>
+        </PartText>
+
         <!-- ============ the clock, in the chosen style ============ -->
         <ListConfiguration id="style">
             <!-- thin: big hairline time, date under it -->
