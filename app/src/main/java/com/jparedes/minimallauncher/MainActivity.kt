@@ -718,7 +718,7 @@ class MainActivity : ComponentActivity() {
             Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 if (Look.barLeft && !Look.barBottom) LetterBar(barLetters, letter, left = true) { letter = it; query = null; menuFor = null }
                 val side = if (Look.barLeft && !Look.barBottom) Modifier.padding(start = 8.dp, end = 20.dp) else Modifier.padding(start = 36.dp)
-                if (!wide) Column(Modifier.weight(1f).then(homeGesturesMod).then(side).padding(top = 40.dp)) {
+                if (!wide) Column(Modifier.weight(1f).then(homeGesturesMod).then(side).padding(top = 40.dp + Look.clockTop.dp)) {
                     Clock()
                     if (q != null) SearchField(q) { listed.firstOrNull()?.let(::open) }
                     messageCard()
@@ -726,7 +726,7 @@ class MainActivity : ComponentActivity() {
                     recentsRow()
                     bottomBar()
                     Spacer(Modifier.height(28.dp))
-                } else Row(Modifier.weight(1f).then(homeGesturesMod).then(side).padding(top = if (roomy) 40.dp else 20.dp)) {
+                } else Row(Modifier.weight(1f).then(homeGesturesMod).then(side).padding(top = if (roomy) 40.dp + Look.clockTop.dp else 20.dp)) {
                     // wide: clock (and, when tall, the message card) and recents on the left; widgets / list / search on the right
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                         // phone landscape caps the clock (short screen); Fold / tablet use the chosen size

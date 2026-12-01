@@ -69,6 +69,7 @@
     <string name="sh_system">del sistema</string>
     <string name="sh_circle">círculo</string>
     <string name="sh_rounded">redondeados</string>
+    <string name="s_clock_top">espacio arriba del reloj</string>
     <string name="s_fade">más oscuro abajo</string>
     <string name="s_gray">blanco y negro</string>
     <string name="s_on">sí</string>

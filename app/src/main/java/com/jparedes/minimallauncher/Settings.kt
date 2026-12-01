@@ -98,6 +98,8 @@ internal object Look {
     val GRADIENTS = linkedMapOf("dusk" to (260 to 20), "ocean" to (215 to 175), "forest" to (150 to 90), "ember" to (0 to 40), "aurora" to (170 to 290))
     var clockSize by mutableIntStateOf(1)  // 0 small · 1 medium · 2 large
     var clockStyle by mutableIntStateOf(0) // ClockStyle ordinal
+    const val CLOCK_TOP_MAX = 320
+    var clockTop by mutableIntStateOf(0)   // extra space above the clock, dp (portrait / tall screens)
     var textSize by mutableIntStateOf(1)
     var clock24 by mutableStateOf(true)
     var showRecents by mutableStateOf(true)
@@ -148,6 +150,7 @@ internal object Look {
         gradTo = p.getInt("gradTo", 20)
         clockSize = p.getInt("clockSize", 1)
         clockStyle = p.getInt("clockStyle", 0)
+        clockTop = p.getInt("clockTop", 0).coerceIn(0, CLOCK_TOP_MAX)
         textSize = p.getInt("textSize", 1)
         clock24 = p.getBoolean("clock24", DateFormat.is24HourFormat(ctx)) // default follows the phone
         barBottom = p.getBoolean("barBottom", false)
@@ -176,7 +179,7 @@ internal object Look {
     /** Back to defaults: appearance, home, gestures. Keeps favorites, hidden apps and widgets. */
     fun reset(ctx: Context) {
         val e = prefs?.edit() ?: return
-        (listOf("bg", "bgDim", "bgGray", "gradFrom", "gradTo", "clockSize", "clockStyle", "textSize", "clock24", "barBottom", "barLeft", "barHaptics", "font", "colorIcons", "iconStyle", "iconShape", "veilFade",
+        (listOf("bg", "bgDim", "bgGray", "gradFrom", "gradTo", "clockSize", "clockStyle", "clockTop", "textSize", "clock24", "barBottom", "barLeft", "barHaptics", "font", "colorIcons", "iconStyle", "iconShape", "veilFade",
             "info", "infoOff", "theme", "showRecents", "showMessages", "showWidgets", "hideStatusBar") + GESTURE_DEFAULTS.keys.map { "g_$it" })
             .forEach { e.remove(it) }
         e.commit()
@@ -186,7 +189,7 @@ internal object Look {
     fun save() {
         val e = prefs?.edit() ?: return
         e.putString("bg", background).putInt("bgDim", dim).putBoolean("bgGray", gray).putInt("gradFrom", gradFrom).putInt("gradTo", gradTo)
-            .putInt("clockSize", clockSize).putInt("clockStyle", clockStyle).putInt("textSize", textSize).putBoolean("clock24", clock24).putBoolean("barBottom", barBottom).putBoolean("barLeft", barLeft).putInt("barHaptics", barHaptics).putInt("iconStyle", iconStyle).putInt("iconShape", iconShape).putBoolean("veilFade", veilFade).putInt("font", font).putBoolean("onboarded", onboarded).putString("infoOff", (INFO_ALL - info).joinToString(",")).putString("theme", theme).putBoolean("showRecents", showRecents).putBoolean("showMessages", showMessages).putBoolean("showWidgets", showWidgets).putBoolean("hideStatusBar", hideStatusBar)
+            .putInt("clockSize", clockSize).putInt("clockStyle", clockStyle).putInt("clockTop", clockTop).putInt("textSize", textSize).putBoolean("clock24", clock24).putBoolean("barBottom", barBottom).putBoolean("barLeft", barLeft).putInt("barHaptics", barHaptics).putInt("iconStyle", iconStyle).putInt("iconShape", iconShape).putBoolean("veilFade", veilFade).putInt("font", font).putBoolean("onboarded", onboarded).putString("infoOff", (INFO_ALL - info).joinToString(",")).putString("theme", theme).putBoolean("showRecents", showRecents).putBoolean("showMessages", showMessages).putBoolean("showWidgets", showWidgets).putBoolean("hideStatusBar", hideStatusBar)
         gestures.forEach { (g, action) -> e.putString("g_$g", action) }
         e.apply()
     }
@@ -445,7 +448,7 @@ private fun AppearancePage(set: (() -> Unit) -> Unit, onPickPhoto: () -> Unit, o
     }
     if (Look.veiled) Column(Modifier.padding(top = 28.dp)) {
         SectionLabel(stringResource(R.string.s_dim))
-        DimSlider()
+        ValueSlider(Look.dim, Look.DIM_MIN, Look.DIM_MAX, "${Look.dim} %") { Look.dim = it }
     }
     if (Look.veiled) Card(Modifier.padding(top = 20.dp), rows = listOfNotNull(
         { Toggle(stringResource(R.string.s_fade), Look.veilFade) { v -> set { Look.veilFade = v } } },
@@ -463,6 +466,10 @@ private fun AppearancePage(set: (() -> Unit) -> Unit, onPickPhoto: () -> Unit, o
         ThemeChoice(stringResource(R.string.th_wall), Look.THEME_WALL, null, set)
         val names = mapOf("amber" to R.string.th_amber, "sage" to R.string.th_sage, "sea" to R.string.th_sea, "rose" to R.string.th_rose, "lilac" to R.string.th_lilac)
         Look.THEMES.forEach { (key, argb) -> ThemeChoice(stringResource(names.getValue(key)), key, Color(argb), set) }
+    }
+    Column(Modifier.padding(top = 28.dp)) {
+        SectionLabel(stringResource(R.string.s_clock_top))
+        ValueSlider(Look.clockTop, 0, Look.CLOCK_TOP_MAX, "${Look.clockTop} dp", step = 10) { Look.clockTop = it }
     }
     Section(stringResource(R.string.s_clock)) {
         sizes.forEachIndexed { i, label -> Choice(label, Look.clockSize == i) { set { Look.clockSize = i } } }
@@ -629,31 +636,31 @@ private fun AppPicker(apps: List<App>, onPick: (App) -> Unit, onCancel: () -> Un
     }
 }
 
-/** Dim amount 80–98 %: tap or drag the line. Updates live; saved when the finger lifts. */
+/** Number picker on a line (dim %, clock offset…): tap or drag. Updates live; saved when the finger lifts. */
 @Composable
-private fun DimSlider() {
+private fun ValueSlider(value: Int, min: Int, max: Int, label: String, step: Int = 1, onChange: (Int) -> Unit) {
     val fg = Fg
     val dim = Dim
-    val span = Look.DIM_MAX - Look.DIM_MIN
-    fun valueAt(x: Float, width: Int) = (Look.DIM_MIN + x / width * span).roundToInt().coerceIn(Look.DIM_MIN, Look.DIM_MAX)
+    val span = max - min
+    fun valueAt(x: Float, width: Int) = ((min + x / width * span) / step).roundToInt().times(step).coerceIn(min, max)
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Canvas(
             Modifier.weight(1f).height(36.dp)
-                .pointerInput(Unit) { detectTapGestures { Look.dim = valueAt(it.x, size.width); Look.save() } }
+                .pointerInput(Unit) { detectTapGestures { onChange(valueAt(it.x, size.width)); Look.save() } }
                 .pointerInput(Unit) {
                     detectHorizontalDragGestures(onDragEnd = { Look.save() }, onDragCancel = { Look.save() }) { change, _ ->
                         change.consume()
-                        Look.dim = valueAt(change.position.x, size.width)
+                        onChange(valueAt(change.position.x, size.width))
                     }
                 }
         ) {
             val y = size.height / 2
-            val x = size.width * (Look.dim - Look.DIM_MIN) / span.toFloat()
+            val x = size.width * (value - min) / span.toFloat()
             drawLine(dim, Offset(0f, y), Offset(size.width, y), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
             drawLine(fg, Offset(0f, y), Offset(x, y), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
             drawCircle(fg, radius = 8.dp.toPx(), center = Offset(x, y))
         }
-        BasicText("${Look.dim} %", Modifier.padding(start = 18.dp).width(56.dp), style = RowText.copy(fontSize = 19.sp))
+        BasicText(label, Modifier.padding(start = 18.dp).width(64.dp), style = RowText.copy(fontSize = 19.sp))
     }
 }
 
