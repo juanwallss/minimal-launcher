@@ -109,7 +109,10 @@ internal object Look {
     var font by mutableIntStateOf(0)       // index in FONTS
     var onboarded by mutableStateOf(true)  // first-run introduction seen (false only on a fresh install)
     var barHaptics by mutableIntStateOf(2) // letter bar vibration: 0 off · 1 soft · 2 normal · 3 strong
-    var colorIcons by mutableStateOf(false) // app icons in color (and a bit bigger) instead of gray
+    const val ICON_GRAY = 0; const val ICON_COLOR = 1; const val ICON_THEMED = 2; const val ICON_NONE = 3
+    var iconStyle by mutableIntStateOf(ICON_GRAY) // app icons: gray · color (a bit bigger) · themed glyph · none
+    const val SHAPE_SYSTEM = 0; const val SHAPE_CIRCLE = 1; const val SHAPE_ROUNDED = 2
+    var iconShape by mutableIntStateOf(SHAPE_SYSTEM)
     var veilFade by mutableStateOf(false)   // veil lighter at the top, darkest under the list
 
     // what goes under the time
@@ -150,7 +153,8 @@ internal object Look {
         barBottom = p.getBoolean("barBottom", false)
         barLeft = p.getBoolean("barLeft", false)
         barHaptics = p.getInt("barHaptics", 2)
-        colorIcons = p.getBoolean("colorIcons", false)
+        iconStyle = p.getInt("iconStyle", if (p.getBoolean("colorIcons", false)) ICON_COLOR else ICON_GRAY) // old on/off migrated
+        iconShape = p.getInt("iconShape", SHAPE_SYSTEM)
         veilFade = p.getBoolean("veilFade", false)
         font = p.getInt("font", 0)
         onboarded = p.getBoolean("onboarded", false)
@@ -172,7 +176,7 @@ internal object Look {
     /** Back to defaults: appearance, home, gestures. Keeps favorites, hidden apps and widgets. */
     fun reset(ctx: Context) {
         val e = prefs?.edit() ?: return
-        (listOf("bg", "bgDim", "bgGray", "gradFrom", "gradTo", "clockSize", "clockStyle", "textSize", "clock24", "barBottom", "barLeft", "barHaptics", "font", "colorIcons", "veilFade",
+        (listOf("bg", "bgDim", "bgGray", "gradFrom", "gradTo", "clockSize", "clockStyle", "textSize", "clock24", "barBottom", "barLeft", "barHaptics", "font", "colorIcons", "iconStyle", "iconShape", "veilFade",
             "info", "infoOff", "theme", "showRecents", "showMessages", "showWidgets", "hideStatusBar") + GESTURE_DEFAULTS.keys.map { "g_$it" })
             .forEach { e.remove(it) }
         e.commit()
@@ -182,7 +186,7 @@ internal object Look {
     fun save() {
         val e = prefs?.edit() ?: return
         e.putString("bg", background).putInt("bgDim", dim).putBoolean("bgGray", gray).putInt("gradFrom", gradFrom).putInt("gradTo", gradTo)
-            .putInt("clockSize", clockSize).putInt("clockStyle", clockStyle).putInt("textSize", textSize).putBoolean("clock24", clock24).putBoolean("barBottom", barBottom).putBoolean("barLeft", barLeft).putInt("barHaptics", barHaptics).putBoolean("colorIcons", colorIcons).putBoolean("veilFade", veilFade).putInt("font", font).putBoolean("onboarded", onboarded).putString("infoOff", (INFO_ALL - info).joinToString(",")).putString("theme", theme).putBoolean("showRecents", showRecents).putBoolean("showMessages", showMessages).putBoolean("showWidgets", showWidgets).putBoolean("hideStatusBar", hideStatusBar)
+            .putInt("clockSize", clockSize).putInt("clockStyle", clockStyle).putInt("textSize", textSize).putBoolean("clock24", clock24).putBoolean("barBottom", barBottom).putBoolean("barLeft", barLeft).putInt("barHaptics", barHaptics).putInt("iconStyle", iconStyle).putInt("iconShape", iconShape).putBoolean("veilFade", veilFade).putInt("font", font).putBoolean("onboarded", onboarded).putString("infoOff", (INFO_ALL - info).joinToString(",")).putString("theme", theme).putBoolean("showRecents", showRecents).putBoolean("showMessages", showMessages).putBoolean("showWidgets", showWidgets).putBoolean("hideStatusBar", hideStatusBar)
         gestures.forEach { (g, action) -> e.putString("g_$g", action) }
         e.apply()
     }
@@ -466,7 +470,16 @@ private fun AppearancePage(set: (() -> Unit) -> Unit, onPickPhoto: () -> Unit, o
     Section(stringResource(R.string.s_text)) {
         sizes.forEachIndexed { i, label -> Choice(label, Look.textSize == i) { set { Look.textSize = i } } }
     }
-    Card(Modifier.padding(top = 28.dp), rows = listOf { Toggle(stringResource(R.string.s_color_icons), Look.colorIcons) { v -> set { Look.colorIcons = v } } })
+    Section(stringResource(R.string.s_icons)) {
+        listOf(R.string.ic_gray, R.string.ic_color, R.string.ic_themed, R.string.ic_none).forEachIndexed { i, label ->
+            Choice(stringResource(label), Look.iconStyle == i) { set { Look.iconStyle = i } }
+        }
+    }
+    if (Look.iconStyle == Look.ICON_GRAY || Look.iconStyle == Look.ICON_COLOR) Section(stringResource(R.string.s_icon_shape)) {
+        listOf(R.string.sh_system, R.string.sh_circle, R.string.sh_rounded).forEachIndexed { i, label ->
+            Choice(stringResource(label), Look.iconShape == i) { set { Look.iconShape = i } }
+        }
+    }
     Section(stringResource(R.string.s_format)) {
         Choice("24 h", Look.clock24) { set { Look.clock24 = true } }
         Choice("12 h", !Look.clock24) { set { Look.clock24 = false } }

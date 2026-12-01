@@ -60,8 +60,16 @@
     <string name="s_dim">dim</string>
     <string name="more_settings">minimal settings</string>
     <string name="more_installed">recently installed</string>
+    <string name="s_icons">icons</string>
+    <string name="ic_gray">gray</string>
+    <string name="ic_color">color</string>
+    <string name="ic_themed">themed</string>
+    <string name="ic_none">none</string>
+    <string name="s_icon_shape">icon shape</string>
+    <string name="sh_system">system</string>
+    <string name="sh_circle">circle</string>
+    <string name="sh_rounded">rounded</string>
     <string name="s_fade">darker at the bottom</string>
-    <string name="s_color_icons">color icons</string>
     <string name="s_gray">black &amp; white</string>
     <string name="s_on">on</string>
     <string name="s_off">off</string>

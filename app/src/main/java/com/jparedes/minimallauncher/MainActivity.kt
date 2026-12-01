@@ -162,6 +162,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerInputScope
@@ -250,7 +251,7 @@ internal val Thin get() = FontFamilies.getOrElse(Look.font) { FontFamilies[0] }
 internal val RowText @Composable get() = TextStyle(color = Fg, fontSize = Look.textSp.sp, fontFamily = Thin, fontWeight = FontWeight.Light, letterSpacing = 0.5.sp, shadow = TextShadow)
 internal val Grayscale = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
 /** App icons: gray by default, original colors with settings → appearance → color icons. */
-internal val IconFilter get() = if (Look.colorIcons) null else Grayscale
+internal val IconFilter get() = if (Look.iconStyle == Look.ICON_GRAY || Look.iconStyle == Look.ICON_NONE) Grayscale else null
 /** Dim veil over a photo / wallpaper: even, or (Look.veilFade) light at the top and darkest under the list. */
 internal fun veilBrush(bg: Color): Brush {
     val a = Look.dim / 100f
@@ -621,20 +622,19 @@ class MainActivity : ComponentActivity() {
             // Pieces shared by the portrait (one column) and landscape (two panes) layouts
             val listPane: @Composable (Modifier) -> Unit = { m ->
                     Box(m) {
-                        Crossfade(clean, animationSpec = tween(220), label = "home") { isClean ->
-                            if (isClean) Column {
+                        run {
+                            if (clean) Column {
                                 // widgets (optional) under the clock, then the favorites
                                 if (Look.showWidgets) WidgetArea()
                                 val favState = rememberLazyListState()
                                 LazyColumn(Modifier.fadeEdges(favState), favState) { items(favorites.mapNotNull { id -> apps.find { it.id == id } }, key = { it.id }) { AppRow(it) } }
                             }
-                            else key(letter, q == null) { // fresh scroll position (and entrance animation) per letter / search
-                                val openedAt = remember { SystemClock.uptimeMillis() }
+                            else key(letter, q == null) { // fresh scroll position per letter / search
                                 val listState = rememberLazyListState()
                                 LazyColumn(Modifier.fadeEdges(listState), listState) {
                                     // ○ (last bar entry): launcher settings, then the newest installs
                                     if (letter == MORE) item(key = "more") {
-                                        Column(Modifier.enterAnim(0, openedAt)) {
+                                        Column {
                                             Row(
                                                 Modifier.fillMaxWidth().clickable(interactionSource = null, indication = null) { settingsOpen = true }.padding(vertical = 9.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
@@ -646,7 +646,7 @@ class MainActivity : ComponentActivity() {
                                             BasicText(stringResource(R.string.more_installed), Modifier.padding(top = 20.dp, bottom = 6.dp), style = SmallText.copy(fontSize = 12.sp))
                                         }
                                     }
-                                    itemsIndexed(listed, key = { _, app -> app.id }) { i, app -> Box(Modifier.enterAnim(i + 1, openedAt)) { AppRow(app) } }
+                                    items(listed, key = { it.id }) { AppRow(it) }
                                 }
                             }
                         }
@@ -661,7 +661,7 @@ class MainActivity : ComponentActivity() {
                             val haptics = LocalHapticFeedback.current
                             recents.forEach { app ->
                                 Image(
-                                    iconOf(app), app.label,
+                                    iconOf(app, Fg.toArgb()), app.label,
                                     Modifier.size(34.dp).combinedClickable(
                                         interactionSource = null, indication = null,
                                         onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); recentMenu = app.id },
@@ -705,7 +705,7 @@ class MainActivity : ComponentActivity() {
                         ) { m ->
                             if (m != null) {
                                 val app = apps.firstOrNull { it.pkg == m.pkg }
-                                MessageCard(m, msgs.size - 1, app?.let(::iconOf), app?.label ?: m.pkg, onMore = ::expandNotifications, modifier = Modifier.padding(end = 28.dp, bottom = 16.dp))
+                                MessageCard(m, msgs.size - 1, app?.let { iconOf(it, Fg.toArgb()) }, app?.label ?: m.pkg, onMore = ::expandNotifications, modifier = Modifier.padding(end = 28.dp, bottom = 16.dp))
                             }
                         }
                     }
@@ -757,7 +757,7 @@ class MainActivity : ComponentActivity() {
     private val launcherApps by lazy { getSystemService(android.content.pm.LauncherApps::class.java) }
     private val packageWatcher = object : android.content.pm.LauncherApps.Callback() {
         private fun changed(vararg pkgs: String) {
-            pkgs.forEach { pkg -> iconCache.keys.removeAll { it.startsWith("$pkg/") } } // new icon after an update
+            pkgs.forEach { pkg -> iconCache.keys.removeAll { it.substringAfterLast(':').startsWith("$pkg/") } } // new icon after an update
             appsDirty = true
             if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) { reloadApps(); loadRecents() }
         }
@@ -902,7 +902,10 @@ class MainActivity : ComponentActivity() {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                Image(iconOf(app), null, Modifier.size(if (Look.colorIcons) 38.dp else 30.dp), alpha = if (isHidden) 0.4f else if (Look.colorIcons) 1f else 0.8f, colorFilter = IconFilter)
+                if (Look.iconStyle != Look.ICON_NONE) Image(
+                    iconOf(app, Fg.toArgb()), null, Modifier.size(if (Look.iconStyle == Look.ICON_COLOR) 38.dp else 30.dp),
+                    alpha = if (isHidden) 0.4f else if (Look.iconStyle == Look.ICON_GRAY) 0.8f else 1f, colorFilter = IconFilter,
+                )
                 BasicText(
                     app.label.lowercase().replaceFirstChar { it.uppercase() } + if (dot) "  •" else "",
                     style = if (isHidden) RowText.copy(color = Dim) else RowText,
@@ -939,16 +942,42 @@ class MainActivity : ComponentActivity() {
         style = SmallText,
     )
 
-    // Plain map cache; an app's entries are dropped when it's updated (see packageWatcher)
+    // Plain map cache keyed by style:shape:color:app; an app's entries are dropped when it's updated (see packageWatcher)
     private val iconCache = HashMap<String, ImageBitmap>()
 
-    private fun iconOf(app: App) = iconCache.getOrPut(app.id) {
+    /**
+     * The app's icon as drawn in the list (settings → appearance → icons / shape). Themed = the app's monochrome
+     * glyph in [fg] (Android 13+; apps without one fall back to gray). Shapes re-mask adaptive icons; others stay as they are.
+     */
+    private fun iconOf(app: App, fg: Int) = iconCache.getOrPut("${Look.iconStyle}:${Look.iconShape}:$fg:${app.id}") {
         val d = runCatching { packageManager.getActivityIcon(ComponentName(app.pkg, app.activity)) }
             .getOrElse { packageManager.defaultActivityIcon }
         val px = (48 * resources.displayMetrics.density).toInt()
-        Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888).also {
-            d.setBounds(0, 0, px, px); d.draw(Canvas(it))
-        }.asImageBitmap()
+        val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val adaptive = d as? android.graphics.drawable.AdaptiveIconDrawable
+        val themed = Look.iconStyle == Look.ICON_THEMED
+        val mono = if (themed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) adaptive?.monochrome else null
+        val inset = px / 4 // adaptive layers are 108 units for a 72-unit visible area
+        fun layer(l: android.graphics.drawable.Drawable) { l.setBounds(-inset, -inset, px + inset, px + inset); l.draw(c) }
+        when {
+            mono != null -> layer(mono.mutate().apply { setTint(fg) })
+            adaptive != null && Look.iconShape != Look.SHAPE_SYSTEM -> {
+                c.clipPath(android.graphics.Path().apply {
+                    if (Look.iconShape == Look.SHAPE_CIRCLE) addCircle(px / 2f, px / 2f, px / 2f, android.graphics.Path.Direction.CW)
+                    else addRoundRect(0f, 0f, px.toFloat(), px.toFloat(), px * 0.24f, px * 0.24f, android.graphics.Path.Direction.CW)
+                })
+                adaptive.background?.let(::layer); adaptive.foreground?.let(::layer)
+            }
+            else -> { d.setBounds(0, 0, px, px); d.draw(c) }
+        }
+        if (themed && mono == null) { // no glyph: gray, baked in (themed icons get no filter)
+            val gray = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+            Canvas(gray).drawBitmap(bmp, 0f, 0f, android.graphics.Paint().apply {
+                colorFilter = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply { setSaturation(0f) })
+            })
+            gray.asImageBitmap()
+        } else bmp.asImageBitmap()
     }
 
 
@@ -1414,21 +1443,6 @@ private fun LetterBar(letters: List<String>, selected: String?, horizontal: Bool
             }
         }
     }
-}
-
-/**
- * Staggered entrance for list rows: fade in while rising a little — once, when the list opens.
- * Rows first composed later than that (scrolled into view) just appear, so scrolling never animates.
- */
-@Composable
-private fun Modifier.enterAnim(index: Int, listOpenedAt: Long): Modifier {
-    val animate = remember { SystemClock.uptimeMillis() - listOpenedAt < 150 } // part of the first screenful
-    val progress = remember { Animatable(if (animate) 0f else 1f) }
-    if (animate) LaunchedEffect(Unit) {
-        delay(minOf(index, 10) * 28L)
-        progress.animateTo(1f, tween(280, easing = FastOutSlowInEasing))
-    }
-    return graphicsLayer { alpha = progress.value; translationY = (1f - progress.value) * 18.dp.toPx() }
 }
 
 // Long-press that wins over the children: watched in the Initial pass (before any clickable inside sees the touch),

@@ -60,8 +60,16 @@
     <string name="s_dim">atenuar</string>
     <string name="more_settings">ajustes de minimal</string>
     <string name="more_installed">instaladas recientemente</string>
+    <string name="s_icons">íconos</string>
+    <string name="ic_gray">grises</string>
+    <string name="ic_color">a color</string>
+    <string name="ic_themed">temáticos</string>
+    <string name="ic_none">sin íconos</string>
+    <string name="s_icon_shape">forma de los íconos</string>
+    <string name="sh_system">del sistema</string>
+    <string name="sh_circle">círculo</string>
+    <string name="sh_rounded">redondeados</string>
     <string name="s_fade">más oscuro abajo</string>
-    <string name="s_color_icons">íconos a color</string>
     <string name="s_gray">blanco y negro</string>
     <string name="s_on">sí</string>
     <string name="s_off">no</string>
