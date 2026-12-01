@@ -260,4 +260,11 @@
     <string name="wt_space">space</string>
     <string name="wt_animals">animals</string>
     <string name="wt_cyberpunk">cyberpunk</string>
+    <string name="s_phone_wallpaper">phone wallpaper</string>
+    <string name="pw_home">home</string>
+    <string name="pw_lock">lock screen</string>
+    <string name="pw_both">both</string>
+    <string name="pw_working">setting it…</string>
+    <string name="pw_done">done</string>
+    <string name="pw_failed">couldn’t set it</string>
 </resources>

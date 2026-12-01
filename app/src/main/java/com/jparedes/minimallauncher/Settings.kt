@@ -550,6 +550,50 @@ private val BUILTIN_NAMES = mapOf("builtin:night" to R.string.tm_night, "builtin
     "builtin:ember" to R.string.tm_ember, "builtin:moss" to R.string.tm_moss,
     "builtin:dusk" to R.string.tm_dusk, "builtin:stars" to R.string.tm_stars, "builtin:dunes" to R.string.tm_dunes, "builtin:waves" to R.string.tm_waves, "builtin:street" to R.string.tm_street)
 
+/**
+ * The launcher's photo as the phone's own wallpaper (home, lock or both). For home it's baked as the launcher draws it
+ * (gray, dim), so the moment Android shows its wallpaper before the launcher (some Home presses) looks the same.
+ * ponytail: blur isn't baked; add a stack blur here if that flash still shows with blur on.
+ */
+private fun setPhoneWallpaper(ctx: android.content.Context, which: Int, dark: Boolean): Boolean = runCatching {
+    val src = android.graphics.BitmapFactory.decodeFile(java.io.File(ctx.filesDir, "background.jpg").path) ?: return false
+    fun baked(dim: Boolean): android.graphics.Bitmap {
+        val out = android.graphics.Bitmap.createBitmap(src.width, src.height, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(out)
+        c.drawBitmap(src, 0f, 0f, android.graphics.Paint().apply {
+            if (Look.gray) colorFilter = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply { setSaturation(0f) })
+        })
+        if (dim && Look.dim > 0 && !Look.veilSide) c.drawColor(android.graphics.Color.argb(Look.dim * 255 / 100, if (dark) 10 else 244, if (dark) 10 else 242, if (dark) 10 else 238))
+        return out
+    }
+    val wm = android.app.WallpaperManager.getInstance(ctx)
+    val home = android.app.WallpaperManager.FLAG_SYSTEM; val lock = android.app.WallpaperManager.FLAG_LOCK
+    if (which and home != 0) wm.setBitmap(baked(true), null, true, home)
+    if (which and lock != 0) wm.setBitmap(baked(false), null, true, lock)
+}.isSuccess
+
+@Composable
+private fun PhoneWallpaperSection() {
+    val ctx = LocalContext.current
+    val dark = androidx.compose.foundation.isSystemInDarkTheme()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var msg by remember { mutableStateOf<Int?>(null) }
+    fun apply(which: Int) {
+        msg = R.string.pw_working
+        scope.launch {
+            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { setPhoneWallpaper(ctx, which, dark) }
+            msg = if (ok) R.string.pw_done else R.string.pw_failed
+        }
+    }
+    val home = android.app.WallpaperManager.FLAG_SYSTEM; val lock = android.app.WallpaperManager.FLAG_LOCK
+    Section(stringResource(R.string.s_phone_wallpaper)) {
+        Choice(stringResource(R.string.pw_home), false) { apply(home) }
+        Choice(stringResource(R.string.pw_lock), false) { apply(lock) }
+        Choice(stringResource(R.string.pw_both), false) { apply(home or lock) }
+    }
+    msg?.let { BasicText(stringResource(it), Modifier.padding(top = 10.dp, start = 4.dp), style = SmallText) }
+}
+
 @Composable
 private fun AppearancePage(set: (() -> Unit) -> Unit, onPickPhoto: () -> Unit, onBackgroundChanged: () -> Unit, background: ImageBitmap?, onThemeApplied: (Boolean) -> Unit, onBrowse: () -> Unit) {
     val sizes = listOf(R.string.s_small, R.string.s_medium, R.string.s_large).map { stringResource(it) }
@@ -599,6 +643,7 @@ private fun AppearancePage(set: (() -> Unit) -> Unit, onPickPhoto: () -> Unit, o
         { Toggle(stringResource(R.string.s_veil_side), Look.veilSide) { v -> set { Look.veilSide = v } } },
         if (Look.background == Look.BG_PHOTO) ({ Toggle(stringResource(R.string.s_gray), Look.gray) { v -> set { Look.gray = v } } }) else null,
     ))
+    if (Look.background == Look.BG_PHOTO) PhoneWallpaperSection()
     Section(stringResource(R.string.s_clock_style)) {
         ClockStyle.entries.forEach { st -> Choice(stringResource(st.label), Look.clockStyle == st.ordinal) { set { Look.clockStyle = st.ordinal } } }
     }
