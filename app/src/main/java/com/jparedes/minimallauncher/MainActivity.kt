@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.offset
 import android.appwidget.AppWidgetManager
 import androidx.lifecycle.lifecycleScope
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.rememberCoroutineScope
@@ -589,7 +590,7 @@ class MainActivity : ComponentActivity() {
             val listed = when {
                 q != null -> if (q.isBlank()) emptyList() else apps.filter { it.label.contains(q.trim(), ignoreCase = true) }
                 letter == STAR -> favorites.mapNotNull { id -> apps.find { it.id == id } }
-                letter == MORE -> visible.sortedByDescending { it.installed }.take(12) // newest installs
+                letter == MORE -> visible.sortedByDescending { it.installed }.take(8) // newest installs
                 else -> visible.filter { it.letter == letter }
             }
             val clean = letter == null && q == null
@@ -638,11 +639,16 @@ class MainActivity : ComponentActivity() {
                             }
                             else key(letter, q == null) { // fresh scroll position per letter / search
                                 val listState = rememberLazyListState()
+                                // a chosen letter: a band around the middle of the screen (~60% tall), short lists centered in it
+                                val band = (LocalConfiguration.current.screenHeightDp * 0.6f).dp
+                                val sectionLabel: @Composable (Int) -> Unit = { res ->
+                                    BasicText(stringResource(res), Modifier.padding(top = 20.dp, bottom = 6.dp), style = SmallText.copy(fontSize = 12.sp))
+                                }
+                                Box(Modifier.fillMaxSize(), contentAlignment = if (picking) Alignment.CenterStart else Alignment.TopStart) {
                                 LazyColumn(
-                                    Modifier.fillMaxSize().fadeEdges(listState), listState,
-                                    verticalArrangement = if (picking) Arrangement.Center else Arrangement.Top, // short lists sit mid-screen
+                                    (if (picking) Modifier.fillMaxWidth().heightIn(max = band) else Modifier.fillMaxSize()).fadeEdges(listState), listState,
                                 ) {
-                                    // ○ (last bar entry): launcher settings, then the newest installs
+                                    // ○ (last bar entry): launcher settings, then recently opened and recently installed apps
                                     if (letter == MORE) item(key = "more") {
                                         Column {
                                             Row(
@@ -653,10 +659,15 @@ class MainActivity : ComponentActivity() {
                                                 Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) { MoreIcon(Fg, Modifier.size(14.dp)) }
                                                 BasicText(stringResource(R.string.more_settings), style = RowText)
                                             }
-                                            BasicText(stringResource(R.string.more_installed), Modifier.padding(top = 20.dp, bottom = 6.dp), style = SmallText.copy(fontSize = 12.sp))
+                                            if (recentAll.isNotEmpty()) sectionLabel(R.string.more_opened)
                                         }
                                     }
-                                    items(listed, key = { it.id }) { AppRow(it) }
+                                    if (letter == MORE) {
+                                        items(recentAll, key = { "o:" + it.id }) { AppRow(it) }
+                                        item(key = "installedLabel") { sectionLabel(R.string.more_installed) }
+                                        items(listed, key = { "i:" + it.id }) { AppRow(it) }
+                                    } else items(listed, key = { it.id }) { AppRow(it) }
+                                }
                                 }
                             }
                         }
@@ -1303,8 +1314,9 @@ class MainActivity : ComponentActivity() {
      * Last apps used, newest first, without favorites or hidden apps. With usage access granted it's every app
      * the phone brought to the foreground in the last 3 days; otherwise only what was opened from this launcher.
      */
+    private var recentAll by mutableStateOf(emptyList<App>()) // last opened, favorites included (the ○ list)
+
     private fun loadRecents() {
-        if (!Look.showRecents) { recents = emptyList(); return }
         // snapshot UI state on the main thread, do the work on a background thread
         val byPkg = apps.associateBy { it.pkg }
         val byId = apps.associateBy { it.id }
@@ -1315,7 +1327,8 @@ class MainActivity : ComponentActivity() {
                 if (hasUsageAccess()) recentPackages().mapNotNull { byPkg[it] }
                 else prefs.getString("recent", "")!!.split("\n").mapNotNull { byId[it] }
             }
-            recents = ordered.filter { it.id !in fav && it.id !in hid }.distinctBy { it.pkg }.take(5)
+            recents = if (Look.showRecents) ordered.filter { it.id !in fav && it.id !in hid }.distinctBy { it.pkg }.take(5) else emptyList()
+            recentAll = ordered.filter { it.id !in hid }.distinctBy { it.pkg }.take(8)
         }
     }
 

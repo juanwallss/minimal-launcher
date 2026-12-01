@@ -59,6 +59,7 @@
     <string name="gr_aurora">aurora</string>
     <string name="s_dim">atenuar</string>
     <string name="more_settings">ajustes de minimal</string>
+    <string name="more_opened">abiertas recientemente</string>
     <string name="more_installed">instaladas recientemente</string>
     <string name="s_icons">íconos</string>
     <string name="ic_gray">grises</string>
