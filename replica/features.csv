@@ -1,0 +1,48 @@
+feature,area,priority,original,clone,notes
+Favorites on home; add/remove with long-press,home,must,yes,yes,
+Reorder favorites by dragging,home,must,yes,no,favOrder has no reorder UI
+Suggested apps below favorites,home,should,yes,partial,Minimal shows recently opened; not most used
+Tap clock / date opens alarms / calendar,home,should,yes,yes,
+Wave alphabet scroller,app list,must,yes,yes,
+Accented letters grouped (É under E; Ñ own letter),app list,could,yes,no,first char taken as-is: É makes its own letter
+Swipe up to search,search,must,yes,yes,
+Search ignores accents,search,could,yes,no,plain contains()
+Web search / suggestions from the search field,search,should,yes,no,
+Calculator in search,search,could,yes,no,
+Swipe down for notification shade,notifications,must,yes,yes,
+Swipe right on an app: its notifications and shortcuts,notifications,must,yes,partial,right = reply; no shortcuts
+Swipe left to dismiss a notification,notifications,must,yes,yes,
+Reply from home,notifications,must,yes,yes,
+Long-press notification to silence the app,notifications,could,yes,no,
+Notification summary (batched every few hours),notifications,could,yes,no,beta in Niagara
+App shortcuts (LauncherApps shortcuts),actions,should,yes,no,
+Pop-up folders,folders,should,yes,no,
+Widgets on home,widgets,should,yes,yes,
+Widget stack (swipe between widgets),widgets,could,yes,yes,widget pages
+Widgets inside pop-ups,widgets,could,yes,no,
+Calendar agenda widget,widgets,should,yes,yes,
+Weather widget,widgets,should,yes,yes,
+Media player on home,widgets,should,yes,yes,
+Music apps appear when headphones connect,widgets,could,yes,no,
+Assignable home button (Niagara Button),actions,could,yes,no,
+Double-tap to lock,gestures,should,yes,yes,
+Left-hand mode,gestures,should,yes,yes,
+Landscape / foldable layout,layout,could,yes,yes,
+Clock styles,appearance,should,yes,yes,12 styles
+Ready-made themes + create/edit theme,appearance,should,yes,partial,1 built-in vs 3 free + 18 Pro
+Accent color from wallpaper,appearance,should,yes,yes,
+Custom fonts,appearance,should,yes,yes,
+Font size,appearance,should,yes,yes,
+Hide status bar,appearance,could,yes,yes,
+Wallpaper blur,appearance,could,yes,no,Minimal has dim + grayscale
+Third-party icon packs,icons,should,yes,no,
+Built-in icon styles,icons,could,yes,yes,gray/color/themed/none + shapes
+Rename an app / change its icon,icons,should,yes,no,
+Hide apps,privacy,must,yes,yes,
+Work profile / Private space / dual apps,app list,should,yes,no,only the main user's apps are listed
+Usage reminders (Usage Breaker),productivity,could,yes,no,
+Backup and restore settings to a file,backup,should,yes,no,
+Share a theme as a file,appearance,could,yes,no,
+Lock home layout,home,could,yes,no,
+Community themes,appearance,could,yes,skip,their Discord community
+Pro subscription,business,could,yes,skip,personal app
