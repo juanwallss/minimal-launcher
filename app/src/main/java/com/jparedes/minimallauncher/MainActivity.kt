@@ -121,6 +121,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -602,6 +603,9 @@ class MainActivity : ComponentActivity() {
             }
             val clean = letter == null && q == null
             val picking = letter != null && q == null // a bar entry chosen: clock out of the way, its apps centered
+            // typing a reply (keyboard up, not searching): the clock steps aside so the notification and its field stay in view
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+            val replying = q == null && WindowInsets.isImeVisible
             // ★ (favorites) heads the bar when there are any
             val barLetters = (if (favorites.isNotEmpty()) listOf(STAR) else emptyList()) + visible.map { it.letter }.distinct() + MORE
             // Layers: theme color, or photo / system wallpaper with a theme-colored veil so text stays readable
@@ -642,6 +646,11 @@ class MainActivity : ComponentActivity() {
                                 // widgets (optional) under the clock, then the favorites
                                 if (Look.showWidgets) WidgetArea()
                                 val favState = rememberLazyListState()
+                                // replying from a favorite's row: bring that row to the top of what's left above the keyboard
+                                LaunchedEffect(replying) {
+                                    if (replying) favorites.indexOfFirst { id -> NotificationDots.previews.value[id.substringBefore('/')]?.key == expanded }
+                                        .takeIf { it >= 0 }?.let { favState.animateScrollToItem(it) }
+                                }
                                 LazyColumn(Modifier.fadeEdges(favState), favState) { items(favorites.mapNotNull { id -> apps.find { it.id == id } }, key = { it.id }) { AppRow(it) } }
                             }
                             else key(letter, q == null) { // fresh scroll position per letter / search
@@ -746,8 +755,8 @@ class MainActivity : ComponentActivity() {
             Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 if (Look.barLeft && !Look.barBottom) LetterBar(barLetters, letter, left = true) { letter = it; query = null; menuFor = null }
                 val side = if (Look.barLeft && !Look.barBottom) Modifier.padding(start = 8.dp, end = 20.dp) else Modifier.padding(start = 36.dp)
-                if (!wide) Column(Modifier.weight(1f).then(homeGesturesMod).then(side).padding(top = if (picking) 0.dp else 40.dp + Look.clockTop.dp)) {
-                    if (!picking) Clock()
+                if (!wide) Column(Modifier.weight(1f).then(homeGesturesMod).then(side).padding(top = if (picking) 0.dp else if (replying) 12.dp else 40.dp + Look.clockTop.dp)) {
+                    if (!picking && !replying) Clock()
                     if (q != null) SearchField(q) { listed.firstOrNull()?.let(::open) }
                     messageCard()
                     listPane(Modifier.weight(1f))

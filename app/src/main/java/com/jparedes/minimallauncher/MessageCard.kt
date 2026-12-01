@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -177,7 +179,14 @@ internal fun NotificationCard(
             }
         }
         val me = stringResource(R.string.me)
-        Column(Modifier.padding(top = 12.dp).clickable(interactionSource = null, indication = null, onClick = onOpen), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // the conversation scrolls inside the card (newest at the bottom), so the reply field never gets pushed away
+        val convo = androidx.compose.foundation.rememberScrollState()
+        LaunchedEffect(p.lines.size) { convo.scrollTo(convo.maxValue) }
+        Column(
+            Modifier.padding(top = 12.dp).heightIn(max = 240.dp).verticalScroll(convo)
+                .clickable(interactionSource = null, indication = null, onClick = onOpen),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             // group chat or plain notification: the conversation / title on top
             if (p.group || p.lines.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                 Avatar(p.avatar)
