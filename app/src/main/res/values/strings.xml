@@ -70,6 +70,9 @@
     <string name="sh_circle">circle</string>
     <string name="sh_rounded">rounded</string>
     <string name="s_clock_top">space above the clock</string>
+    <string name="notif_now">now</string>
+    <string name="notif_dismiss">dismiss</string>
+    <string name="s_previews">notifications under apps</string>
     <string name="s_fade">darker at the bottom</string>
     <string name="s_gray">black &amp; white</string>
     <string name="s_on">on</string>

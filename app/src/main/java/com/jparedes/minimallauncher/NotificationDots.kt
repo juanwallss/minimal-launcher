@@ -25,19 +25,39 @@ data class Message(
     val open: PendingIntent?,
 )
 
+/** An app's newest notification, shown under its row in the app list. In memory only. */
+data class Preview(val key: String, val title: String, val text: String, val time: Long, val open: PendingIntent?, val autoCancel: Boolean)
+
 // Which packages have dismissable notifications (dots, • n), plus the newest chat messages for the reply card
 class NotificationDots : NotificationListenerService() {
     override fun onListenerConnected() { instance = this; refresh() }
     override fun onNotificationPosted(sbn: StatusBarNotification?) = refresh()
     override fun onNotificationRemoved(sbn: StatusBarNotification?) = refresh()
     override fun onNotificationRankingUpdate(rankingMap: RankingMap?) = refresh() // smart replies arrive here, a bit after the post
-    override fun onListenerDisconnected() { instance = null; packages.value = emptySet(); messages.value = emptyList() }
+    override fun onListenerDisconnected() { instance = null; packages.value = emptySet(); messages.value = emptyList(); previews.value = emptyMap() }
 
     private fun refresh() {
         val active = runCatching { activeNotifications.toList() }.getOrDefault(emptyList())
         packages.value = active.filter { it.isClearable }.map { it.packageName }.toSet()
         val ranking = currentRanking
         messages.value = active.mapNotNull { sbn -> toMessage(sbn, ranking) }.sortedByDescending { it.time }
+        // per app: the newest real notification (a group summary only when there's nothing else)
+        previews.value = active.filter { it.isClearable && it.packageName != packageName }.groupBy { it.packageName }
+            .mapNotNull { (pkg, list) ->
+                list.sortedWith(compareBy<StatusBarNotification> { it.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0 }.thenByDescending { it.postTime })
+                    .firstNotNullOfOrNull(::toPreview)?.let { pkg to it }
+            }.toMap()
+    }
+
+    private fun toPreview(sbn: StatusBarNotification): Preview? {
+        val e = sbn.notification.extras
+        val convo = e.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()
+        val who = e.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+        val title = convo ?: who ?: return null
+        val text = (e.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: e.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
+        // group chat: "conversation" on top, "sender: message" under it
+        val body = if (convo != null && who != null && who != convo && !text.startsWith(who)) "${who.removePrefix("$convo: ")}: $text" else text
+        return Preview(sbn.key, title, body, sbn.postTime, sbn.notification.contentIntent, sbn.notification.flags and Notification.FLAG_AUTO_CANCEL != 0)
     }
 
     private fun toMessage(sbn: StatusBarNotification, rankings: RankingMap?): Message? {
@@ -65,9 +85,11 @@ class NotificationDots : NotificationListenerService() {
     companion object {
         val packages = mutableStateOf(emptySet<String>())
         val messages = mutableStateOf(emptyList<Message>())
+        val previews = mutableStateOf(emptyMap<String, Preview>()) // package → newest notification
         private var instance: NotificationDots? = null
 
-        fun dismiss(m: Message) { runCatching { instance?.cancelNotification(m.key) } }
+        fun dismiss(m: Message) = dismiss(m.key)
+        fun dismiss(key: String) { runCatching { instance?.cancelNotification(key) } }
 
         /** Sends [text] through the app's own reply action, as the notification shade would. */
         fun reply(ctx: Context, m: Message, text: String, fromSuggestion: Boolean): Boolean {

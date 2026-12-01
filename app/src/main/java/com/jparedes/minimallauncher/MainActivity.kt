@@ -883,6 +883,9 @@ class MainActivity : ComponentActivity() {
     private fun AppRow(app: App) {
         val haptics = LocalHapticFeedback.current
         val dot = app.pkg in NotificationDots.packages.value
+        // newest notification under the name (not the one the message card already shows on the clean home view)
+        val cardKey = if (Look.showMessages && letter == null && query == null) NotificationDots.messages.value.firstOrNull()?.key else null
+        val preview = if (Look.showPreviews) NotificationDots.previews.value[app.pkg]?.takeUnless { it.key == cardKey } else null
         val isHidden = app.id in hidden
         val press = remember { MutableInteractionSource() }
         val pressed by press.collectIsPressedAsState()
@@ -897,7 +900,7 @@ class MainActivity : ComponentActivity() {
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             menuFor = if (menuFor == app.id) null else app.id
                         },
-                    ) { open(app) }
+                    ) { if (preview == null) open(app) else openPreview(app, preview) }
                     .padding(vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(18.dp),
@@ -906,10 +909,17 @@ class MainActivity : ComponentActivity() {
                     iconOf(app, Fg.toArgb()), null, Modifier.size(if (Look.iconStyle == Look.ICON_COLOR) 38.dp else 30.dp),
                     alpha = if (isHidden) 0.4f else if (Look.iconStyle == Look.ICON_GRAY) 0.8f else 1f, colorFilter = IconFilter,
                 )
-                BasicText(
-                    app.label.lowercase().replaceFirstChar { it.uppercase() } + if (dot) "  •" else "",
-                    style = if (isHidden) RowText.copy(color = Dim) else RowText,
-                )
+                val name = app.label.lowercase().replaceFirstChar { it.uppercase() }
+                if (preview == null) BasicText(name + if (dot) "  •" else "", style = if (isHidden) RowText.copy(color = Dim) else RowText)
+                else {
+                    // name · age, then title and two lines of text, like a notification but in the row
+                    Column(Modifier.weight(1f)) {
+                        BasicText("$name · ${ago(preview.time)}", style = RowText.copy(fontSize = Look.textSp.sp * 0.78f))
+                        BasicText(preview.title, Modifier.padding(top = 2.dp), style = SmallText.copy(color = Fg, fontSize = 15.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (preview.text.isNotBlank()) BasicText(preview.text, style = SmallText.copy(fontSize = 14.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    BasicText("›", Modifier.padding(end = 12.dp), style = RowText.copy(color = Dim))
+                }
             }
             AnimatedVisibility(
                 menuFor == app.id,
@@ -920,6 +930,7 @@ class MainActivity : ComponentActivity() {
                     MenuItem(stringResource(if (app.id in favorites) R.string.fav_remove else R.string.fav_add)) {
                         toggleFavorite(app)
                     }
+                    if (preview != null) MenuItem(stringResource(R.string.notif_dismiss)) { NotificationDots.dismiss(preview.key) }
                     MenuItem(stringResource(R.string.info)) {
                         safeStart(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${app.pkg}")))
                     }
@@ -1208,6 +1219,24 @@ class MainActivity : ComponentActivity() {
         val opened = listOf("com.samsung.android.weather.intent.action.internal.APP", "com.samsung.android.weather.intent.action.DETAIL")
             .any { safeStart(Intent(it).setPackage("com.sec.android.daemonapp")).isSuccess }
         if (!opened) refreshWeather(force = true)
+    }
+
+    /** Opens what the notification points to (as tapping it in the shade would), else the app. */
+    private fun openPreview(app: App, p: Preview) {
+        if (!NotificationDots.send(this, p.open)) return open(app)
+        if (p.autoCancel) NotificationDots.dismiss(p.key)
+    }
+
+    // ponytail: computed when the row composes (notification changes, Home); can lag a few minutes while the list sits open
+    @Composable
+    private fun ago(time: Long): String {
+        val min = (System.currentTimeMillis() - time) / 60_000
+        return when {
+            min < 1 -> stringResource(R.string.notif_now)
+            min < 60 -> "${min}m"
+            min < 24 * 60 -> "${min / 60}h"
+            else -> "${min / (24 * 60)}d"
+        }
     }
 
     private fun safeStart(intent: Intent) = runCatching { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }

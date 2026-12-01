@@ -104,6 +104,7 @@ internal object Look {
     var clock24 by mutableStateOf(true)
     var showRecents by mutableStateOf(true)
     var showMessages by mutableStateOf(true)
+    var showPreviews by mutableStateOf(true) // each app's newest notification under its row
     var showWidgets by mutableStateOf(false)
     var hideStatusBar by mutableStateOf(true)
     var barBottom by mutableStateOf(false) // letter bar: right edge (false) or above the favorites (true)
@@ -171,6 +172,7 @@ internal object Look {
         theme = p.getString("theme", THEME_NONE)!!
         showRecents = p.getBoolean("showRecents", true)
         showMessages = p.getBoolean("showMessages", true)
+        showPreviews = p.getBoolean("showPreviews", true)
         showWidgets = p.getBoolean("showWidgets", false)
         hideStatusBar = p.getBoolean("hideStatusBar", true)
         GESTURE_DEFAULTS.forEach { (g, default) -> gestures[g] = p.getString("g_$g", default)!! }
@@ -180,7 +182,7 @@ internal object Look {
     fun reset(ctx: Context) {
         val e = prefs?.edit() ?: return
         (listOf("bg", "bgDim", "bgGray", "gradFrom", "gradTo", "clockSize", "clockStyle", "clockTop", "textSize", "clock24", "barBottom", "barLeft", "barHaptics", "font", "colorIcons", "iconStyle", "iconShape", "veilFade",
-            "info", "infoOff", "theme", "showRecents", "showMessages", "showWidgets", "hideStatusBar") + GESTURE_DEFAULTS.keys.map { "g_$it" })
+            "info", "infoOff", "theme", "showRecents", "showMessages", "showPreviews", "showWidgets", "hideStatusBar") + GESTURE_DEFAULTS.keys.map { "g_$it" })
             .forEach { e.remove(it) }
         e.commit()
         load(ctx)
@@ -189,7 +191,7 @@ internal object Look {
     fun save() {
         val e = prefs?.edit() ?: return
         e.putString("bg", background).putInt("bgDim", dim).putBoolean("bgGray", gray).putInt("gradFrom", gradFrom).putInt("gradTo", gradTo)
-            .putInt("clockSize", clockSize).putInt("clockStyle", clockStyle).putInt("clockTop", clockTop).putInt("textSize", textSize).putBoolean("clock24", clock24).putBoolean("barBottom", barBottom).putBoolean("barLeft", barLeft).putInt("barHaptics", barHaptics).putInt("iconStyle", iconStyle).putInt("iconShape", iconShape).putBoolean("veilFade", veilFade).putInt("font", font).putBoolean("onboarded", onboarded).putString("infoOff", (INFO_ALL - info).joinToString(",")).putString("theme", theme).putBoolean("showRecents", showRecents).putBoolean("showMessages", showMessages).putBoolean("showWidgets", showWidgets).putBoolean("hideStatusBar", hideStatusBar)
+            .putInt("clockSize", clockSize).putInt("clockStyle", clockStyle).putInt("clockTop", clockTop).putInt("textSize", textSize).putBoolean("clock24", clock24).putBoolean("barBottom", barBottom).putBoolean("barLeft", barLeft).putInt("barHaptics", barHaptics).putInt("iconStyle", iconStyle).putInt("iconShape", iconShape).putBoolean("veilFade", veilFade).putInt("font", font).putBoolean("onboarded", onboarded).putString("infoOff", (INFO_ALL - info).joinToString(",")).putString("theme", theme).putBoolean("showRecents", showRecents).putBoolean("showMessages", showMessages).putBoolean("showPreviews", showPreviews).putBoolean("showWidgets", showWidgets).putBoolean("hideStatusBar", hideStatusBar)
         gestures.forEach { (g, action) -> e.putString("g_$g", action) }
         e.apply()
     }
@@ -542,6 +544,8 @@ private fun HomePage(set: (() -> Unit) -> Unit) {
             { Toggle(stringResource(R.string.s_widgets), Look.showWidgets) { v -> set { Look.showWidgets = v } } },
             // newest chat on the home view, answerable in place (needs notification access)
             { Toggle(stringResource(R.string.s_messages), Look.showMessages) { v -> set { Look.showMessages = v } } },
+            // newest notification under each app's name in the lists (needs notification access)
+            { Toggle(stringResource(R.string.s_previews), Look.showPreviews) { v -> set { Look.showPreviews = v } } },
             // off = Android's status bar (time, battery, wifi) stays visible on the home screen
             { Toggle(stringResource(R.string.s_status_bar), !Look.hideStatusBar) { v -> set { Look.hideStatusBar = !v } } },
             // optional: with usage access the recents row also sees apps opened from notifications / links
