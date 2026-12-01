@@ -58,6 +58,9 @@
     <string name="gr_ember">ember</string>
     <string name="gr_aurora">aurora</string>
     <string name="s_dim">dim</string>
+    <string name="s_fade">darker at the bottom</string>
+    <string name="s_color_icons">color icons</string>
+    <string name="s_bar_big">large letters</string>
     <string name="s_gray">black &amp; white</string>
     <string name="s_on">on</string>
     <string name="s_off">off</string>

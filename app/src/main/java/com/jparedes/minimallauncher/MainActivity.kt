@@ -249,6 +249,14 @@ internal val FontFamilies = FONTS.map { (_, res) ->
 internal val Thin get() = FontFamilies.getOrElse(Look.font) { FontFamilies[0] }
 internal val RowText @Composable get() = TextStyle(color = Fg, fontSize = Look.textSp.sp, fontFamily = Thin, fontWeight = FontWeight.Light, letterSpacing = 0.5.sp, shadow = TextShadow)
 internal val Grayscale = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+/** App icons: gray by default, original colors with settings → appearance → color icons. */
+internal val IconFilter get() = if (Look.colorIcons) null else Grayscale
+/** Dim veil over a photo / wallpaper: even, or (Look.veilFade) light at the top and darkest under the list. */
+internal fun veilBrush(bg: Color): Brush {
+    val a = Look.dim / 100f
+    return if (!Look.veilFade) SolidColor(bg.copy(alpha = a))
+    else Brush.verticalGradient(0f to bg.copy(alpha = a * 0.4f), 0.35f to bg.copy(alpha = a * 0.75f), 0.6f to bg.copy(alpha = a), 1f to bg.copy(alpha = maxOf(a, 0.96f)))
+}
 internal val SmallText @Composable get() = TextStyle(color = Dim, fontSize = 15.sp, fontFamily = Thin, letterSpacing = 1.sp, shadow = TextShadow)
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -588,7 +596,7 @@ class MainActivity : ComponentActivity() {
             if (Look.background == Look.BG_PHOTO) bgImage?.let {
                 Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = if (Look.gray) Grayscale else null)
             }
-            if (Look.veiled) Box(Modifier.fillMaxSize().background(Bg.copy(alpha = Look.dim / 100f)))
+            if (Look.veiled) Box(Modifier.fillMaxSize().background(veilBrush(Bg)))
             if (!Look.onboarded) Onboarding(
                 resumeTick = resumes,
                 onRequest = { askAny.launch(it) },
@@ -643,7 +651,7 @@ class MainActivity : ComponentActivity() {
                                         interactionSource = null, indication = null,
                                         onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); recentMenu = app.id },
                                     ) { open(app) },
-                                    alpha = if (recentMenu == app.id) 1f else 0.6f, colorFilter = Grayscale,
+                                    alpha = if (recentMenu == app.id) 1f else 0.6f, colorFilter = IconFilter,
                                 )
                             }
                         }
@@ -876,7 +884,7 @@ class MainActivity : ComponentActivity() {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                Image(iconOf(app), null, Modifier.size(30.dp), alpha = if (isHidden) 0.4f else 0.8f, colorFilter = Grayscale)
+                Image(iconOf(app), null, Modifier.size(if (Look.colorIcons) 38.dp else 30.dp), alpha = if (isHidden) 0.4f else if (Look.colorIcons) 1f else 0.8f, colorFilter = IconFilter)
                 BasicText(
                     app.label.lowercase().replaceFirstChar { it.uppercase() } + if (dot) "  •" else "",
                     style = if (isHidden) RowText.copy(color = Dim) else RowText,
@@ -1206,6 +1214,8 @@ private fun photoAccent(bmp: android.graphics.Bitmap): Int? =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) runCatching { android.app.WallpaperColors.fromBitmap(bmp).primaryColor.toArgb() }.getOrNull() else null
 
 internal const val STAR = "★" // bar entry that lists the favorites
+private val BEND_SIDE = 110.dp  // how far the side bar arcs into the screen at the finger
+private val BEND_BOTTOM = 44.dp // same for the bottom bar (upward)
 
 /** Thin five-pointed star outline (the favorites entry of the letter bar). */
 @Composable
@@ -1231,6 +1241,7 @@ private fun LetterBar(letters: List<String>, selected: String?, horizontal: Bool
     var touch by remember { mutableStateOf<Float?>(null) } // finger position along the strip, null when not touching
     // landscape leaves ~380dp of height for ~22 letters: smaller margins and letters so they all fit
     val tight = LocalConfiguration.current.run { screenWidthDp > screenHeightDp }
+    val big = Look.bigBar && !horizontal && !tight // settings → home → large letters
     val pad = if (horizontal) 0.dp else if (tight) 12.dp else 48.dp
     val strip = Modifier.pointerInput(letters, horizontal) {
         var last: String? = null
@@ -1286,33 +1297,33 @@ private fun LetterBar(letters: List<String>, selected: String?, horizontal: Bool
         val on = l == selected
         val scale by animateFloatAsState(if (on) 1.55f else 1f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow), label = "letter")
         val base by animateColorAsState(if (on) accent else dim, tween(160), label = "letterColor")
-        // Bend: letters near the finger lean toward the screen (left for the side bar, up for the bottom one),
-        // falling off smoothly (gaussian over ~2–3 letters) and easing back when the finger lifts.
+        // Bend: the whole strip arcs toward the screen around the finger (left for the side bar, up for the bottom one):
+        // a wide gaussian (~8 letters) so it reads as one smooth curve, easing back when the finger lifts.
         val t = touch
         val near = if (t == null || stripLen <= 0f) 0f else {
             val cell = stripLen / letters.size
-            val d = (t - (i + 0.5f) * cell) / (cell * 2.4f)
+            val d = (t - (i + 0.5f) * cell) / (cell * 8f)
             kotlin.math.exp(-d * d)
         }
         val bend by animateFloatAsState(near, spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessHigh), label = "bend") // tracks the finger closely
         val bent = Modifier.graphicsLayer {
-            val s = scale * (1f + 0.18f * bend)
+            val s = scale * (1f + 0.12f * bend)
             scaleX = s; scaleY = s
-            if (horizontal) translationY = -bend * 14.dp.toPx() else translationX = (if (left) bend else -bend) * 24.dp.toPx()
+            if (horizontal) translationY = -bend * BEND_BOTTOM.toPx() else translationX = (if (left) bend else -bend) * BEND_SIDE.toPx()
         }
         val color = if (on) base else androidx.compose.ui.graphics.lerp(base, fg, 0.55f * bend)
-        if (l == STAR) StarIcon(color, bent.size(if (tight && !horizontal) 10.dp else 12.dp))
+        if (l == STAR) StarIcon(color, bent.size(if (big) 17.dp else if (tight && !horizontal) 10.dp else 12.dp))
         else BasicText(
-            l.lowercase(), bent,
+            if (big) l else l.lowercase(), bent,
             style = TextStyle(
-                color = color, fontFamily = Thin, shadow = shadow, fontSize = if (tight && !horizontal) 11.sp else 13.sp,
-                fontWeight = if (on) FontWeight.Normal else FontWeight.Light,
+                color = color, fontFamily = Thin, shadow = shadow, fontSize = if (big) 18.sp else if (tight && !horizontal) 11.sp else 13.sp,
+                fontWeight = if (on || big) FontWeight.Normal else FontWeight.Light,
             ),
         )
     }
     BoxWithConstraints(if (horizontal) Modifier.fillMaxWidth().height(40.dp) else Modifier.width(44.dp).fillMaxHeight()) {
         // side bar: compact 22dp cells, sitting low (thumb reach) — not stretched over the whole height
-        val stripH = minOf(maxHeight - pad * 2, 22.dp * letters.size)
+        val stripH = minOf(maxHeight - pad * 2, (if (big) 36.dp else 22.dp) * letters.size)
         val top = pad + (maxHeight - pad * 2 - stripH) * 0.8f
         if (horizontal) {
             // fixed-width cells so the strip doesn't shift when the selected letter grows
@@ -1328,7 +1339,7 @@ private fun LetterBar(letters: List<String>, selected: String?, horizontal: Bool
         // Bubble: grows out of the strip (from under the finger) to its spot beside it, and sinks back on release.
         // The last letter/position are kept so the bubble can finish its way back after the finger lifts.
         val t = touch
-        val bubble = 60.dp
+        val bubble = 52.dp
         val emerge = remember { Animatable(0f) }
         var lastPos by remember { mutableFloatStateOf(0f) }
         var lastLetter by remember { mutableStateOf<String?>(null) }
@@ -1347,11 +1358,11 @@ private fun LetterBar(letters: List<String>, selected: String?, horizontal: Bool
                         val b = bubble.toPx()
                         if (horizontal) {
                             val fromY = (40.dp.toPx() - b) / 2         // centered on the strip
-                            val toY = -(b + 26.dp.toPx())              // resting spot above it (clear of the bent letters)
+                            val toY = -(b + BEND_BOTTOM.toPx() + 10.dp.toPx()) // just above the bent letter under the finger
                             IntOffset((lastPos - b / 2).toInt(), (fromY + (toY - fromY) * p).toInt())
                         } else {
                             val fromX = (44.dp.toPx() - b) / 2         // centered on the strip
-                            val toX = if (left) 44.dp.toPx() + 28.dp.toPx() else -(b + 28.dp.toPx()) // resting spot beside it, toward the screen
+                            val toX = if (left) 44.dp.toPx() + BEND_SIDE.toPx() - 6.dp.toPx() else -(b + BEND_SIDE.toPx() - 6.dp.toPx()) // just past the bent letter under the finger
                             IntOffset((fromX + (toX - fromX) * p).toInt(), (lastPos + top.toPx() - b / 2).toInt())
                         }
                     }

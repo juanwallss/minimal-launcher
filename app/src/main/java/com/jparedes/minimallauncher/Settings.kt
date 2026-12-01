@@ -109,6 +109,9 @@ internal object Look {
     var font by mutableIntStateOf(0)       // index in FONTS
     var onboarded by mutableStateOf(true)  // first-run introduction seen (false only on a fresh install)
     var barHaptics by mutableIntStateOf(2) // letter bar vibration: 0 off · 1 soft · 2 normal · 3 strong
+    var colorIcons by mutableStateOf(false) // app icons in color (and a bit bigger) instead of gray
+    var bigBar by mutableStateOf(false)     // side letter bar: uppercase, bigger, spread over the height
+    var veilFade by mutableStateOf(false)   // veil lighter at the top, darkest under the list
 
     // what goes under the time
     const val INFO_DATE = "date"; const val INFO_WEATHER = "weather"; const val INFO_RINGER = "ringer"
@@ -148,6 +151,9 @@ internal object Look {
         barBottom = p.getBoolean("barBottom", false)
         barLeft = p.getBoolean("barLeft", false)
         barHaptics = p.getInt("barHaptics", 2)
+        colorIcons = p.getBoolean("colorIcons", false)
+        bigBar = p.getBoolean("bigBar", false)
+        veilFade = p.getBoolean("veilFade", false)
         font = p.getInt("font", 0)
         onboarded = p.getBoolean("onboarded", false)
         // saved as what's turned OFF, so items added later show up by default
@@ -168,7 +174,7 @@ internal object Look {
     /** Back to defaults: appearance, home, gestures. Keeps favorites, hidden apps and widgets. */
     fun reset(ctx: Context) {
         val e = prefs?.edit() ?: return
-        (listOf("bg", "bgDim", "bgGray", "gradFrom", "gradTo", "clockSize", "clockStyle", "textSize", "clock24", "barBottom", "barLeft", "barHaptics", "font",
+        (listOf("bg", "bgDim", "bgGray", "gradFrom", "gradTo", "clockSize", "clockStyle", "textSize", "clock24", "barBottom", "barLeft", "barHaptics", "font", "colorIcons", "bigBar", "veilFade",
             "info", "infoOff", "theme", "showRecents", "showMessages", "showWidgets", "hideStatusBar") + GESTURE_DEFAULTS.keys.map { "g_$it" })
             .forEach { e.remove(it) }
         e.commit()
@@ -178,7 +184,7 @@ internal object Look {
     fun save() {
         val e = prefs?.edit() ?: return
         e.putString("bg", background).putInt("bgDim", dim).putBoolean("bgGray", gray).putInt("gradFrom", gradFrom).putInt("gradTo", gradTo)
-            .putInt("clockSize", clockSize).putInt("clockStyle", clockStyle).putInt("textSize", textSize).putBoolean("clock24", clock24).putBoolean("barBottom", barBottom).putBoolean("barLeft", barLeft).putInt("barHaptics", barHaptics).putInt("font", font).putBoolean("onboarded", onboarded).putString("infoOff", (INFO_ALL - info).joinToString(",")).putString("theme", theme).putBoolean("showRecents", showRecents).putBoolean("showMessages", showMessages).putBoolean("showWidgets", showWidgets).putBoolean("hideStatusBar", hideStatusBar)
+            .putInt("clockSize", clockSize).putInt("clockStyle", clockStyle).putInt("textSize", textSize).putBoolean("clock24", clock24).putBoolean("barBottom", barBottom).putBoolean("barLeft", barLeft).putInt("barHaptics", barHaptics).putBoolean("colorIcons", colorIcons).putBoolean("bigBar", bigBar).putBoolean("veilFade", veilFade).putInt("font", font).putBoolean("onboarded", onboarded).putString("infoOff", (INFO_ALL - info).joinToString(",")).putString("theme", theme).putBoolean("showRecents", showRecents).putBoolean("showMessages", showMessages).putBoolean("showWidgets", showWidgets).putBoolean("hideStatusBar", hideStatusBar)
         gestures.forEach { (g, action) -> e.putString("g_$g", action) }
         e.apply()
     }
@@ -439,7 +445,10 @@ private fun AppearancePage(set: (() -> Unit) -> Unit, onPickPhoto: () -> Unit, o
         SectionLabel(stringResource(R.string.s_dim))
         DimSlider()
     }
-    if (Look.background == Look.BG_PHOTO) Card(Modifier.padding(top = 20.dp), rows = listOf { Toggle(stringResource(R.string.s_gray), Look.gray) { v -> set { Look.gray = v } } })
+    if (Look.veiled) Card(Modifier.padding(top = 20.dp), rows = listOfNotNull(
+        { Toggle(stringResource(R.string.s_fade), Look.veilFade) { v -> set { Look.veilFade = v } } },
+        if (Look.background == Look.BG_PHOTO) ({ Toggle(stringResource(R.string.s_gray), Look.gray) { v -> set { Look.gray = v } } }) else null,
+    ))
     Section(stringResource(R.string.s_clock_style)) {
         ClockStyle.entries.forEach { st -> Choice(stringResource(st.label), Look.clockStyle == st.ordinal) { set { Look.clockStyle = st.ordinal } } }
     }
@@ -459,6 +468,7 @@ private fun AppearancePage(set: (() -> Unit) -> Unit, onPickPhoto: () -> Unit, o
     Section(stringResource(R.string.s_text)) {
         sizes.forEachIndexed { i, label -> Choice(label, Look.textSize == i) { set { Look.textSize = i } } }
     }
+    Card(Modifier.padding(top = 28.dp), rows = listOf { Toggle(stringResource(R.string.s_color_icons), Look.colorIcons) { v -> set { Look.colorIcons = v } } })
     Section(stringResource(R.string.s_format)) {
         Choice("24 h", Look.clock24) { set { Look.clock24 = true } }
         Choice("12 h", !Look.clock24) { set { Look.clock24 = false } }
@@ -486,7 +496,7 @@ private fun Preview(background: ImageBitmap?) {
         if (Look.background == Look.BG_PHOTO && background != null) {
             Image(background, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = if (Look.gray) Grayscale else null)
         }
-        if (Look.veiled) Box(Modifier.fillMaxSize().background(bg.copy(alpha = Look.dim / 100f)))
+        if (Look.veiled) Box(Modifier.fillMaxSize().background(veilBrush(bg)))
         val now = remember { java.time.LocalDateTime.now() }
         Column(Modifier.align(Alignment.CenterStart).padding(start = 24.dp)) {
             val style = ClockStyle.entries.getOrElse(Look.clockStyle) { ClockStyle.THIN }
@@ -527,6 +537,7 @@ private fun HomePage(set: (() -> Unit) -> Unit) {
         Choice(stringResource(R.string.s_bar_left), !Look.barBottom && Look.barLeft) { set { Look.barBottom = false; Look.barLeft = true } }
         Choice(stringResource(R.string.s_bar_bottom), Look.barBottom) { set { Look.barBottom = true } }
     }
+    if (!Look.barBottom) Card(Modifier.padding(top = 12.dp), rows = listOf { Toggle(stringResource(R.string.s_bar_big), Look.bigBar) { v -> set { Look.bigBar = v } } })
     Section(stringResource(R.string.s_haptics)) {
         val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
         val kinds = listOf(null, androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentFrequentTick,

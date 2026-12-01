@@ -71,7 +71,7 @@ fun MessageCard(m: Message, more: Int, icon: ImageBitmap?, appName: String, onMo
     ) {
         // header: app · when · (+n)                                    ×
         Row(verticalAlignment = Alignment.CenterVertically) {
-            icon?.let { Image(it, null, Modifier.size(16.dp), colorFilter = Grayscale, alpha = 0.8f) }
+            icon?.let { Image(it, null, Modifier.size(16.dp), colorFilter = IconFilter, alpha = 0.8f) }
             val ago = (System.currentTimeMillis() - m.time) / 60_000
             val whenText = if (ago < 1) stringResource(R.string.msg_now) else stringResource(R.string.msg_min, ago.toInt())
             BasicText("${appName.lowercase()}  ·  $whenText", Modifier.padding(start = 8.dp).weight(1f), style = SmallText.copy(fontSize = 13.sp), maxLines = 1)
