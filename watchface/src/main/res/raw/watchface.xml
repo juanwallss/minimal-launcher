@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Minimal watch face (Watch Face Format v1): the launcher's look on the wrist.
+  Black, hairline Jost time in the chosen color, lowercase date, a dim line with battery · steps,
+  weather on top and the next event at the bottom (both complications, changeable in the watch's editor).
+  Ambient (always-on) keeps only the time and the date.
+-->
+<WatchFace width="450" height="450">
+    <Metadata key="CLOCK_TYPE" value="DIGITAL" />
+    <Metadata key="PREVIEW_TIME" value="21:39:00" />
+
+    <UserConfigurations>
+        <!-- same accents as the launcher's themes (their dark-mode tone) -->
+        <ColorConfiguration id="accent" displayName="accent" defaultValue="0">
+            <ColorOption id="0" displayName="c_white" colors="#FFE8E6E1" />
+            <ColorOption id="1" displayName="c_sage" colors="#FFA4E09D" />
+            <ColorOption id="2" displayName="c_amber" colors="#FFE0A665" />
+            <ColorOption id="3" displayName="c_sea" colors="#FF8EBAE0" />
+            <ColorOption id="4" displayName="c_rose" colors="#FFE09DA9" />
+            <ColorOption id="5" displayName="c_lilac" colors="#FFAF9DE0" />
+        </ColorConfiguration>
+    </UserConfigurations>
+
+    <Scene backgroundColor="#FF000000">
+        <!-- top: weather (or whatever is picked in the editor) -->
+        <ComplicationSlot slotId="0" displayName="slot_top" x="135" y="72" width="180" height="40"
+            supportedTypes="SHORT_TEXT" isCustomizable="TRUE">
+            <DefaultProviderPolicy defaultSystemProvider="SUNRISE_SUNSET" defaultSystemProviderType="SHORT_TEXT" />
+            <BoundingBox x="0" y="0" width="180" height="40" />
+            <Complication type="SHORT_TEXT">
+                <PartText x="0" y="0" width="180" height="40">
+                    <Text align="CENTER" ellipsis="TRUE">
+                        <Font family="jost_light" size="24" color="#FF8E8B86">
+                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </Complication>
+            <Variant mode="AMBIENT" target="alpha" value="0" />
+        </ComplicationSlot>
+
+        <!-- the time: hairline, big, in the accent color -->
+        <DigitalClock x="25" y="118" width="400" height="140">
+            <TimeText format="hh:mm" hourFormat="SYNC_TO_DEVICE" align="CENTER" x="0" y="0" width="400" height="140">
+                <Font family="jost_thin" size="128" color="[CONFIGURATION.accent]" />
+            </TimeText>
+        </DigitalClock>
+
+        <!-- monday 30 november -->
+        <PartText x="45" y="262" width="360" height="36">
+            <Text align="CENTER" ellipsis="TRUE">
+                <Font family="jost_light" size="24" color="#FFE8E6E1" letterSpacing="0.02">
+                    <Template>%s %s %s<Parameter expression="[DAY_OF_WEEK_F]" /><Parameter expression="[DAY]" /><Parameter expression="[MONTH_F]" /></Template>
+                </Font>
+            </Text>
+        </PartText>
+
+        <!-- 38 %  ·  4210 -->
+        <PartText x="75" y="300" width="300" height="32">
+            <Text align="CENTER" ellipsis="TRUE">
+                <Font family="jost_light" size="20" color="#FF8E8B86">
+                    <Template>%s %%  ·  %s steps<Parameter expression="[BATTERY_PERCENT]" /><Parameter expression="[STEP_COUNT]" /></Template>
+                </Font>
+            </Text>
+            <Variant mode="AMBIENT" target="alpha" value="0" />
+        </PartText>
+
+        <!-- bottom: next event -->
+        <ComplicationSlot slotId="1" displayName="slot_bottom" x="85" y="340" width="280" height="40"
+            supportedTypes="LONG_TEXT SHORT_TEXT" isCustomizable="TRUE">
+            <DefaultProviderPolicy defaultSystemProvider="NEXT_EVENT" defaultSystemProviderType="LONG_TEXT" />
+            <BoundingBox x="0" y="0" width="280" height="40" />
+            <Complication type="LONG_TEXT">
+                <PartText x="0" y="0" width="280" height="40">
+                    <Text align="CENTER" ellipsis="TRUE">
+                        <Font family="jost_light" size="20" color="#FFE8E6E1">
+                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </Complication>
+            <Complication type="SHORT_TEXT">
+                <PartText x="0" y="0" width="280" height="40">
+                    <Text align="CENTER" ellipsis="TRUE">
+                        <Font family="jost_light" size="20" color="#FFE8E6E1">
+                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </Complication>
+            <Variant mode="AMBIENT" target="alpha" value="0" />
+        </ComplicationSlot>
+    </Scene>
+</WatchFace>

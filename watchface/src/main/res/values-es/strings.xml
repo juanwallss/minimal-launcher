@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">Minimal</string>
+    <string name="accent">color</string>
+    <string name="c_white">blanco</string>
+    <string name="c_sage">salvia</string>
+    <string name="c_amber">ámbar</string>
+    <string name="c_sea">mar</string>
+    <string name="c_rose">rosa</string>
+    <string name="c_lilac">lila</string>
+    <string name="slot_top">arriba</string>
+    <string name="slot_bottom">abajo</string>
+</resources>
