@@ -758,8 +758,9 @@ class MainActivity : ComponentActivity() {
             Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 if (Look.barLeft && !Look.barBottom) LetterBar(barLetters, letter, left = true, onTouch = { barHeld = it }) { letter = it; query = null; menuFor = null }
                 val side = if (Look.barLeft && !Look.barBottom) Modifier.padding(start = 8.dp, end = 20.dp) else Modifier.padding(start = 36.dp)
-                if (!wide) Column(Modifier.weight(1f).then(homeGesturesMod).then(side).padding(top = if (alphabet) 0.dp else 40.dp + Look.clockTop.dp)) {
-                    if (!alphabet) Clock()
+                if (!wide) Column(Modifier.weight(1f).then(homeGesturesMod).then(side).padding(top = if (alphabet && !barHeld) 0.dp else 40.dp + Look.clockTop.dp)) {
+                    // while sliding the bar the letter's apps sit under the clock as before; on release the whole list takes the screen
+                    if (!alphabet || barHeld) Clock()
                     if (q != null) SearchField(q) { listed.firstOrNull()?.let(::open) }
                     messageCard()
                     listPane(Modifier.weight(1f))
