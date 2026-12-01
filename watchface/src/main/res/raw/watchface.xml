@@ -25,7 +25,11 @@
         <!-- top: weather (or whatever is picked in the editor) -->
         <ComplicationSlot slotId="0" displayName="slot_top" x="135" y="72" width="180" height="40"
             supportedTypes="SHORT_TEXT" isCustomizable="TRUE">
-            <DefaultProviderPolicy defaultSystemProvider="SUNRISE_SUNSET" defaultSystemProviderType="SHORT_TEXT" />
+            <!-- Samsung Weather when the watch has it; sunrise/sunset otherwise -->
+            <DefaultProviderPolicy
+                primaryProvider="com.samsung.android.watch.weather/com.samsung.android.watch.weather.complication.WeatherComplicationService"
+                primaryProviderType="SHORT_TEXT"
+                defaultSystemProvider="SUNRISE_SUNSET" defaultSystemProviderType="SHORT_TEXT" />
             <BoundingBox x="0" y="0" width="180" height="40" />
             <Complication type="SHORT_TEXT">
                 <PartText x="0" y="0" width="180" height="40">
