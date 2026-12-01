@@ -1508,10 +1508,12 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Clock(bottomGap: Dp = 64.dp, maxSp: Float = Float.MAX_VALUE) {
         val clockSp = minOf(Look.clockSp, maxSp)
-        val now by produceState(LocalDateTime.now()) {
+        // Restarts on every resume: coroutine delays run on uptime, which stops in deep sleep, so after the phone
+        // slept the pending wake-up came late and the clock showed an old minute until it fired.
+        val now by produceState(LocalDateTime.now(), resumes) {
             while (true) {
                 value = LocalDateTime.now()
-                delay(1000L * (60 - value.second)) // wake at the next minute
+                delay(60_000L - (value.second * 1000L + value.nano / 1_000_000) + 20) // wake just after the next minute
             }
         }
         Column(Modifier.padding(bottom = bottomGap)) {
