@@ -302,6 +302,7 @@ class MainActivity : ComponentActivity() {
     private var menuFor by mutableStateOf<String?>(null) // app id whose long-press menu is open
     private val prefs by lazy { getSharedPreferences("launcher", MODE_PRIVATE) }
     private var favorites by mutableStateOf(emptyList<String>()) // ordered app ids
+    private var scrubbing by mutableStateOf(false) // finger on the letter bar: the background darkens behind the arc
     private var moving by mutableStateOf(false) // favorites in reorder mode: drag rows, "done" ends it
     private var folders by mutableStateOf(mapOf<String, Folder>()) // folder id → folder (pref "folders", JSON)
     private var openFolder by mutableStateOf<String?>(null) // folder shown open in the favorites
@@ -681,6 +682,9 @@ class MainActivity : ComponentActivity() {
             }
             if (Look.veiled && (Look.dim > 0 || Look.veilSide)) Box(Modifier.fillMaxSize().background(veilBrush(Bg)))
             if (Look.background == Look.BG_GRADIENT && Look.gradDim > 0) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = Look.gradDim / 100f)))
+            // scrubbing the letter bar: the background sinks back so the arc and the list stand out
+            val scrim by animateFloatAsState(if (scrubbing) 0.6f else 0f, tween(220), label = "scrim")
+            if (scrim > 0f) Box(Modifier.fillMaxSize().background(Bg.copy(alpha = scrim)))
             // system wallpaper: the window blurs what's behind it (Android 12+, when the phone allows cross-window blur)
             LaunchedEffect(Look.background, Look.blur) { applyWindowBlur() }
             // icon pack: read its map off the main thread, then redraw the icons
@@ -734,14 +738,15 @@ class MainActivity : ComponentActivity() {
                             }
                             else key(letter, q == null) { // fresh scroll position per letter / search
                                 val listState = rememberLazyListState()
-                                // a chosen letter: a band around the middle of the screen (~60% tall), short lists centered in it
-                                val band = (LocalConfiguration.current.screenHeightDp * 0.6f).dp
+                                // a chosen letter: always starts at the same height (~28% down), long lists scroll inside ~60% of the screen
+                                val screenH = LocalConfiguration.current.screenHeightDp
+                                val band = (screenH * 0.6f).dp
                                 val sectionLabel: @Composable (Int) -> Unit = { res ->
                                     BasicText(stringResource(res), Modifier.padding(top = 20.dp, bottom = 6.dp), style = SmallText.copy(fontSize = 12.sp))
                                 }
-                                Box(Modifier.fillMaxSize(), contentAlignment = if (picking) Alignment.CenterStart else Alignment.TopStart) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
                                 LazyColumn(
-                                    (if (picking) Modifier.fillMaxWidth().heightIn(max = band) else Modifier.fillMaxSize()).fadeEdges(listState), listState,
+                                    (if (picking) Modifier.padding(top = (screenH * 0.28f).dp).fillMaxWidth().heightIn(max = band) else Modifier.fillMaxSize()).fadeEdges(listState), listState,
                                 ) {
                                     // ○ (last bar entry): launcher settings, then recently opened and recently installed apps
                                     if (letter == MORE) item(key = "more") {
@@ -824,7 +829,7 @@ class MainActivity : ComponentActivity() {
             }
             val bottomBar: @Composable () -> Unit = {
                     if (Look.barBottom) Box(Modifier.padding(top = 12.dp, end = 20.dp)) {
-                        LetterBar(barLetters, letter, horizontal = true) { letter = it; query = null; menuFor = null }
+                        LetterBar(barLetters, letter, horizontal = true, onTouch = { scrubbing = it }) { letter = it; query = null; menuFor = null }
                     }
             }
             val messageCard: @Composable () -> Unit = {
@@ -859,7 +864,7 @@ class MainActivity : ComponentActivity() {
             val wide = cfg.screenWidthDp > cfg.screenHeightDp || cfg.screenWidthDp >= 600
             val roomy = wide && cfg.screenHeightDp >= 600 // tall enough for the message card under the clock
             Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                if (Look.barLeft && !Look.barBottom) LetterBar(barLetters, letter, left = true) { letter = it; query = null; menuFor = null }
+                if (Look.barLeft && !Look.barBottom) LetterBar(barLetters, letter, left = true, onTouch = { scrubbing = it }) { letter = it; query = null; menuFor = null }
                 val side = if (Look.barLeft && !Look.barBottom) Modifier.padding(start = 8.dp, end = 20.dp) else Modifier.padding(start = 36.dp)
                 if (!wide) Column(Modifier.weight(1f).then(homeGesturesMod).then(side).padding(top = if (picking) 0.dp else if (replying) 12.dp else 40.dp + Look.clockTop.dp)) {
                     if (!picking && !replying) Clock()
@@ -886,7 +891,7 @@ class MainActivity : ComponentActivity() {
                         listPane(Modifier.weight(1f))
                     }
                 }
-                if (!Look.barBottom && !Look.barLeft) LetterBar(barLetters, letter) { letter = it; query = null; menuFor = null }
+                if (!Look.barBottom && !Look.barLeft) LetterBar(barLetters, letter, onTouch = { scrubbing = it }) { letter = it; query = null; menuFor = null }
             }
             } // home
             } // settings ↔ home
@@ -1843,9 +1848,11 @@ private fun StarIcon(color: Color, modifier: Modifier) = Canvas(modifier) {
 // A–Z strip: vertical at the right edge, or horizontal above the favorites (settings → letter bar).
 // Tap or slide along it to pick a letter; while touching, a bubble with the letter follows the finger.
 @Composable
-private fun LetterBar(letters: List<String>, selected: String?, horizontal: Boolean = false, left: Boolean = false, onSelect: (String) -> Unit) {
+private fun LetterBar(letters: List<String>, selected: String?, horizontal: Boolean = false, left: Boolean = false, onTouch: (Boolean) -> Unit = {}, onSelect: (String) -> Unit) {
     val haptics = LocalHapticFeedback.current
     var touch by remember { mutableStateOf<Float?>(null) } // finger position along the strip, null when not touching
+    val touching = touch != null
+    LaunchedEffect(touching) { onTouch(touching) }
     // landscape leaves ~380dp of height for ~22 letters: smaller margins and letters so they all fit
     val tight = LocalConfiguration.current.run { screenWidthDp > screenHeightDp }
     val pad = if (horizontal) 0.dp else if (tight) 12.dp else 48.dp

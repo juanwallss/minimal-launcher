@@ -233,6 +233,7 @@ internal object Look {
         font = o.optInt("font", font); clockStyle = o.optInt("clockStyle", clockStyle); clockSize = o.optInt("clockSize", clockSize)
         textSize = o.optInt("textSize", textSize); clockTop = o.optInt("clockTop", clockTop).coerceIn(0, CLOCK_TOP_MAX)
         blur = o.optInt("blur", blur); textColor = o.optInt("textColor", textColor); iconPack = o.optString("iconPack", iconPack)
+        if (iconPack.isNotEmpty() && iconStyle != ICON_NONE) iconStyle = ICON_COLOR // a pack is colored art: gray / themed would undo it
         save()
         return withPhoto
     }
@@ -686,7 +687,7 @@ private fun AppearancePage(set: (() -> Unit) -> Unit, onPickPhoto: () -> Unit, o
     val packs = remember { IconPacks.installed(ctx) }
     if (packs.isNotEmpty() && Look.iconStyle != Look.ICON_NONE) Section(stringResource(R.string.s_icon_pack)) {
         Choice(stringResource(R.string.ip_none), Look.iconPack.isEmpty()) { set { Look.iconPack = "" } }
-        packs.forEach { (pkg, label) -> Choice(label.lowercase(), Look.iconPack == pkg) { set { Look.iconPack = pkg } } }
+        packs.forEach { (pkg, label) -> Choice(label.lowercase(), Look.iconPack == pkg) { set { Look.iconPack = pkg; if (Look.iconStyle != Look.ICON_NONE) Look.iconStyle = Look.ICON_COLOR } } }
     }
     if (Look.iconStyle != Look.ICON_NONE) Section(stringResource(R.string.s_icon_shape)) {
         listOf(R.string.sh_system, R.string.sh_circle, R.string.sh_rounded).forEachIndexed { i, label ->
