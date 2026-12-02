@@ -13,8 +13,8 @@ android {
         applicationId = "com.jparedes.minimallauncher"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.3.1"
+        versionCode = 6
+        versionName = "1.4.0"
     }
     // Release signing: keystore.properties (git-ignored) points to a keystore kept outside the repo.
     val keystore = rootProject.file("keystore.properties").takeIf { it.exists() }?.let { f -> Properties().apply { f.inputStream().use(::load) } }
