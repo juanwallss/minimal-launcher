@@ -1,5 +1,11 @@
 package com.jparedes.minimallauncher
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.animation.core.MutableTransitionState
 import android.Manifest
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
@@ -1417,9 +1423,26 @@ class MainActivity : ComponentActivity() {
                     MenuItem(stringResource(R.string.folder_ungroup)) { ungroup(fid) }
                 }
             }
-            // open: its apps, indented under it
-            AnimatedVisibility(open && !moving, enter = expandVertically(tween(200)) + fadeIn(tween(200)), exit = shrinkVertically(tween(160)) + fadeOut(tween(120))) {
-                Column(Modifier.padding(start = 22.dp)) { inside.forEach { key(it.id) { AppRow(it) } } }
+            // open: its apps float in a card to the right of the folder, kept on screen (a last folder opens upward)
+            if (open && !moving) androidx.compose.ui.window.Popup(
+                popupPositionProvider = FolderPopupPosition(with(LocalDensity.current) { 12.dp.roundToPx() }),
+                onDismissRequest = { openFolder = null },
+                properties = androidx.compose.ui.window.PopupProperties(focusable = true),
+            ) {
+                val shown = remember { MutableTransitionState(false).apply { targetState = true } }
+                val bg = Bg
+                AnimatedVisibility(shown, enter = fadeIn(tween(160)) + scaleIn(tween(200), initialScale = 0.92f, transformOrigin = TransformOrigin(0f, 0.5f))) {
+                    val shape = RoundedCornerShape(22.dp)
+                    Column(
+                        Modifier.width(250.dp).heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.6f).dp)
+                            .shadow(18.dp, shape).clip(shape).background(bg.copy(alpha = 0.96f))
+                            .border(0.5.dp, Dim.copy(alpha = 0.35f), shape)
+                            .verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp),
+                    ) {
+                        BasicText(f.name.lowercase(), Modifier.padding(bottom = 4.dp), style = SmallText.copy(fontSize = 12.sp, shadow = null))
+                        inside.forEach { key(it.id) { AppRow(it) } }
+                    }
+                }
             }
         }
     }
@@ -1847,6 +1870,15 @@ private fun StarIcon(color: Color, modifier: Modifier) = Canvas(modifier) {
 
 // A–Z strip: vertical at the right edge, or horizontal above the favorites (settings → letter bar).
 // Tap or slide along it to pick a letter; while touching, a bubble with the letter follows the finger.
+/** An open folder's card: right of the folder's name (over the row's empty side), never past the screen's edges. */
+private class FolderPopupPosition(val margin: Int) : androidx.compose.ui.window.PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize, layoutDirection: androidx.compose.ui.unit.LayoutDirection, popupContentSize: androidx.compose.ui.unit.IntSize): IntOffset {
+        val x = (anchorBounds.left + anchorBounds.width * 0.4f).toInt().coerceIn(margin, maxOf(margin, windowSize.width - popupContentSize.width - margin))
+        val y = (anchorBounds.center.y - popupContentSize.height / 2).coerceIn(margin * 4, maxOf(margin * 4, windowSize.height - popupContentSize.height - margin * 6))
+        return IntOffset(x, y)
+    }
+}
+
 @Composable
 private fun LetterBar(letters: List<String>, selected: String?, horizontal: Boolean = false, left: Boolean = false, onTouch: (Boolean) -> Unit = {}, onSelect: (String) -> Unit) {
     val haptics = LocalHapticFeedback.current
