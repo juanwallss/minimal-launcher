@@ -112,6 +112,13 @@ class NotificationDots : NotificationListenerService() {
 
         fun dismiss(m: Message) = dismiss(m.key)
         fun dismiss(key: String) { runCatching { instance?.cancelNotification(key) } }
+        /** Every clearable notification [pkg] has (a camera app posts one per motion event: one swipe clears the lot). */
+        fun dismissAll(pkg: String) {
+            runCatching {
+                val l = instance ?: return
+                l.cancelNotifications(l.activeNotifications.filter { it.packageName == pkg && it.isClearable }.map { it.key }.toTypedArray())
+            }
+        }
 
         /** Sends [text] through the app's own reply action, as the notification shade would. */
         fun reply(ctx: Context, m: Message, text: String, fromSuggestion: Boolean) = reply(ctx, m.reply, text, fromSuggestion)

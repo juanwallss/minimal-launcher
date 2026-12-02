@@ -35,7 +35,7 @@ Para volver a tu launcher anterior: Ajustes → Aplicaciones → Aplicaciones pr
 - **Fondos**: ninguno, el del sistema, una foto, un degradado o el **explorador de fondos** (Wallhaven) con encuadre. Desenfoque, oscurecido opcional, "más oscuro detrás del texto", y la opción de ponerlo también como fondo de inicio y bloqueo del teléfono.
 - **Iconos**: gris, color, temáticos (en pastilla del color del tema) o ninguno; forma círculo o redondeada; **paquetes de iconos** instalados; foto propia por app.
 - **Bajo la hora**, lo que elijas: fecha, clima, modo de sonido, wifi/datos, batería, próxima alarma, próximo evento, notificaciones.
-- **Notificaciones en cada app**: bajo su nombre; desliza a la izquierda para descartar, toca para abrir la conversación y **responder desde el inicio** (WhatsApp, Telegram, SMS…) con respuestas sugeridas.
+- **Notificaciones en cada app**: bajo su nombre; desliza a la izquierda para descartar todas las de esa app, toca para abrir la conversación y **responder desde el inicio** (WhatsApp, Telegram, SMS…) con respuestas sugeridas.
 - **Mini reproductor** cuando suena música, y tus **apps de música** al conectar audífonos.
 - **Carpetas** entre los favoritos, **reordenar** favoritos arrastrando, **renombrar** apps.
 - **Atajos** de cada app (desliza a la derecha o mantén pulsada), apps del **perfil de trabajo / Private space / apps duplicadas**.

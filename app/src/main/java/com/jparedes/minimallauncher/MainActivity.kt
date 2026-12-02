@@ -1212,11 +1212,11 @@ class MainActivity : ComponentActivity() {
                     .swipeActions(preview.key, onLeft = { NotificationDots.dismiss(preview.key); expanded = null }, onRight = null),
             ) else Row(
                 Modifier.fillMaxWidth()
-                    // with a notification: swipe left dismisses it, swipe right opens it to reply; without: swipe right shows the menu
+                    // with a notification: swipe left dismisses all of the app's, swipe right opens it to reply; without: swipe right shows the menu
                     .then(if (preview == null) Modifier.swipeActions(app.id, onLeft = null, onRight = {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuFor = app.id
                     }) else Modifier.swipeActions(
-                        preview.key, onLeft = { NotificationDots.dismiss(preview.key) },
+                        preview.key, onLeft = { NotificationDots.dismissAll(app.pkg) }, // all of the app's, not just the newest
                         onRight = { expandFocus = preview.reply != null; expanded = preview.key },
                     ))
                     .graphicsLayer { alpha = pressAlpha }
