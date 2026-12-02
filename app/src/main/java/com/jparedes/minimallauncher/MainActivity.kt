@@ -1220,7 +1220,7 @@ class MainActivity : ComponentActivity() {
                             menuFor = if (menuFor == app.id) null else app.id
                         },
                     ) { if (preview == null) open(app) else { expandFocus = false; expanded = preview.key } }
-                    .padding(vertical = 9.dp),
+                    .padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(18.dp),
             ) {
@@ -1393,7 +1393,7 @@ class MainActivity : ComponentActivity() {
                 Modifier.fillMaxWidth().combinedClickable(
                     interactionSource = null, indication = null,
                     onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuFor = if (menuFor == FOLDER + fid) null else FOLDER + fid },
-                ) { openFolder = if (open) null else fid; menuFor = null }.padding(vertical = 9.dp),
+                ) { openFolder = if (open) null else fid; menuFor = null }.padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(18.dp),
             ) {
