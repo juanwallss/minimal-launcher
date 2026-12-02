@@ -1,5 +1,6 @@
 package com.jparedes.minimallauncher
 
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.shadow
@@ -1317,7 +1318,28 @@ class MainActivity : ComponentActivity() {
         val haptics = LocalHapticFeedback.current
         var dragId by remember { mutableStateOf<String?>(null) }
         var dragY by remember { mutableFloatStateOf(0f) }
-        LazyColumn(Modifier.fadeEdges(state), state) {
+        // pulling down past the top of the favorites does the home "swipe down" (the list would swallow it otherwise)
+        val pullDown = remember {
+            object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+                var pulled = 0f
+                var fired = false
+                override fun onPostScroll(consumed: Offset, available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
+                    if (source != androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput || moving) return Offset.Zero
+                    if (available.y > 0f) pulled += available.y else if (consumed.y != 0f) pulled = 0f
+                    if (!fired && pulled > 80.dp.value * resources.displayMetrics.density) {
+                        fired = true
+                        window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                        runGesture("down")
+                    }
+                    return Offset.Zero
+                }
+                override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+                    pulled = 0f; fired = false
+                    return androidx.compose.ui.unit.Velocity.Zero
+                }
+            }
+        }
+        LazyColumn(Modifier.nestedScroll(pullDown).fadeEdges(state), state) {
             val entries = favorites.filter { id -> if (id.startsWith(FOLDER)) id.removePrefix(FOLDER) in folders else apps.any { it.id == id } }
             items(entries, key = { it }) { id ->
                 val app = apps.find { it.id == id }
