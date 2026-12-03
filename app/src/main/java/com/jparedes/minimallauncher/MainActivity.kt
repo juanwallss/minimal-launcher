@@ -954,11 +954,20 @@ class MainActivity : ComponentActivity() {
             .sortedByDescending { it.pkg == last }.distinctBy { it.pkg }.take(5)
     }
 
+    // Only the very first build blocks (nothing to show yet). After that the labels load off the main thread:
+    // after Play Store updates, rebuilding them inside onResume held the Home press for ~1.5 s.
+    private var appsJob: kotlinx.coroutines.Job? = null
     private fun reloadApps() {
         appsDirty = false
         profileKey = currentProfileKey()
+        if (apps.isEmpty()) { apps = buildApps(); return }
+        appsJob?.cancel()
+        appsJob = lifecycleScope.launch { apps = withContext(Dispatchers.Default) { buildApps() }; loadRecents() }
+    }
+
+    private fun buildApps(): List<App> {
         val me = android.os.Process.myUserHandle()
-        apps = launcherApps.profiles.flatMap { user ->
+        return launcherApps.profiles.flatMap { user ->
             val other = user != me
             if (other && runCatching { userManager.isQuietModeEnabled(user) }.getOrDefault(false)) return@flatMap emptyList()
             val serial = if (other) userManager.getSerialNumberForUser(user) else 0L
