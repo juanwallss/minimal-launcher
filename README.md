@@ -49,7 +49,7 @@ Para volver a tu launcher anterior: Ajustes → Aplicaciones → Aplicaciones pr
 |---|---|
 | Tocar o deslizar por la **barra de letras** | Apps que empiezan por esa letra |
 | Tocar la **★** de la barra | Tus favoritos |
-| **Deslizar hacia arriba** | Buscar (la tecla → abre el primer resultado) |
+| **Deslizar hacia arriba** | Buscar (la tecla → abre el primer resultado). Con el buscador vacío aparecen las categorías (banca · compras · social · juegos…); toca una para ver sus apps. Si una app cae en la equivocada, cámbiala desde su menú → categoría |
 | **Deslizar hacia abajo** | Panel de notificaciones |
 | **Doble toque** | Bloquear la pantalla |
 | Tocar la **hora** / la **fecha** | Alarmas / calendario |

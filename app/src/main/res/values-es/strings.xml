@@ -269,4 +269,17 @@
     <string name="pw_failed">no se pudo poner</string>
     <string name="music_headphones">audífonos</string>
     <string name="s_music_headphones">apps de música con audífonos</string>
+    <string name="category">categoría</string>
+    <string name="cat_auto">automática</string>
+    <string name="cat_none">ninguna</string>
+    <string name="cat_bank">banca</string>
+    <string name="cat_shop">compras</string>
+    <string name="cat_social">social</string>
+    <string name="cat_games">juegos</string>
+    <string name="cat_music">música</string>
+    <string name="cat_video">video</string>
+    <string name="cat_photos">fotos</string>
+    <string name="cat_maps">mapas</string>
+    <string name="cat_news">noticias</string>
+    <string name="cat_work">productividad</string>
 </resources>

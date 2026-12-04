@@ -204,7 +204,7 @@ private const val REQ_BIND = 102
 private const val REQ_CONFIG = 103
 
 /** [user] is null for the phone's own apps; work profile / Private space / Samsung's dual apps carry theirs (ids end in @serial). */
-data class App(val label: String, val pkg: String, val activity: String, val installed: Long = 0L, val user: android.os.UserHandle? = null, val serial: Long = 0L, val audio: Boolean = false) {
+data class App(val label: String, val pkg: String, val activity: String, val installed: Long = 0L, val user: android.os.UserHandle? = null, val serial: Long = 0L, val audio: Boolean = false, val sysCat: Int = -1) {
     val id = if (user == null) "$pkg/$activity" else "$pkg/$activity@$serial"
     val letter: String = letterOf(label)
 }
@@ -314,6 +314,8 @@ class MainActivity : ComponentActivity() {
     private var folders by mutableStateOf(mapOf<String, Folder>()) // folder id → folder (pref "folders", JSON)
     private var openFolder by mutableStateOf<String?>(null) // folder shown open in the favorites
     private var renaming by mutableStateOf<String?>(null)   // app id, or "folder:<id>", whose name is being edited
+    private var category by mutableStateOf<Category?>(null) // a category picked on the empty search screen
+    private var catTick by mutableIntStateOf(0)             // bumps when an app's category is changed from its menu
     private var iconTick by mutableIntStateOf(0)            // bumps when a custom icon changes, so rows redraw
     private var iconFor: App? = null
     private val pickIcon = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -637,7 +639,7 @@ class MainActivity : ComponentActivity() {
     private var expanded by mutableStateOf<String?>(null) // notification key opened as a card in its app's row
     private var expandFocus = false                          // opened by swiping right: focus the reply field
 
-    private fun resetView() { if (moving) { moving = false; saveFavorites(favorites) }; openFolder = null; renaming = null; expanded = null; letter = null; query = null; menuFor = null; widgetMenu = null; choosingWidget = false; recentMenu = null }
+    private fun resetView() { if (moving) { moving = false; saveFavorites(favorites) }; openFolder = null; renaming = null; expanded = null; letter = null; query = null; category = null; menuFor = null; widgetMenu = null; choosingWidget = false; recentMenu = null }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -665,8 +667,9 @@ class MainActivity : ComponentActivity() {
             }
             val visible = apps.filter { it.id !in hidden }
             val q = query
+            val cats = remember(apps, hidden, catTick) { visible.groupBy { categoryOf(it) } }
             val listed = when {
-                q != null -> if (q.isBlank()) emptyList() else fold(q.trim()).let { f -> apps.filter { fold(it.label).contains(f, ignoreCase = true) } }
+                q != null -> if (q.isBlank()) category?.let { cats[it] }.orEmpty() else fold(q.trim()).let { f -> apps.filter { fold(it.label).contains(f, ignoreCase = true) } }
                 letter == STAR -> favAppIds().mapNotNull { id -> apps.find { it.id == id } }
                 letter == MORE -> visible.sortedByDescending { it.installed }.take(8) // newest installs
                 else -> visible.filter { it.letter == letter }
@@ -773,7 +776,21 @@ class MainActivity : ComponentActivity() {
                                         items(recentAll, key = { "o:" + it.id }) { AppRow(it) }
                                         item(key = "installedLabel") { sectionLabel(R.string.more_installed) }
                                         items(listed, key = { "i:" + it.id }) { AppRow(it) }
-                                    } else items(listed, key = { it.id }) { AppRow(it) }
+                                    } else {
+                                        // empty search: the categories found among the apps; tap one to list its apps
+                                        if (q != null && q.isBlank()) item(key = "cats") {
+                                            FlowRow(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                                                Category.entries.filter { !cats[it].isNullOrEmpty() }.forEach { c ->
+                                                    BasicText(
+                                                        stringResource(c.label),
+                                                        Modifier.clickable(interactionSource = null, indication = null) { category = if (category == c) null else c; menuFor = null }.padding(vertical = 6.dp),
+                                                        style = SmallText.copy(color = if (category == c) Fg else Dim, fontSize = 15.sp),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        items(listed, key = { it.id }) { AppRow(it) }
+                                    }
                                     // nothing installed by that name, or not what you meant: the web
                                     if (q != null && q.isNotBlank()) item(key = "web") {
                                         BasicText(
@@ -948,6 +965,10 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Music apps (Play Store "audio" category), the last one that played first. */
+    /** The owner's pick from the app menu ("cat:<pkg>", "-" = none), else Android's category or the built-in list. */
+    private fun categoryOf(app: App): Category? =
+        prefs.getString("cat:${app.pkg}", null)?.let { Category.of(it) } ?: if (prefs.contains("cat:${app.pkg}")) null else Category.detect(app.pkg, app.sysCat)
+
     private fun musicApps(): List<App> {
         val last = prefs.getString("lastPlayer", null)
         return apps.filter { it.user == null && it.id !in hidden && (it.audio || it.pkg == last) }
@@ -975,7 +996,7 @@ class MainActivity : ComponentActivity() {
                 .filter { other || it.componentName.packageName != packageName }
                 .map { info ->
                     val app = App(info.label.toString(), info.componentName.packageName, info.componentName.className, info.firstInstallTime, user.takeIf { other }, serial,
-                        audio = info.applicationInfo.category == android.content.pm.ApplicationInfo.CATEGORY_AUDIO)
+                        audio = info.applicationInfo.category == android.content.pm.ApplicationInfo.CATEGORY_AUDIO, sysCat = info.applicationInfo.category)
                     prefs.getString("name:${app.id}", null)?.let { app.copy(label = it) } ?: app
                 }
         }.sortedBy { fold(it.label).lowercase() }
@@ -1266,6 +1287,7 @@ class MainActivity : ComponentActivity() {
                 // the app's own shortcuts (new chat, navigate home…), like a long-press on the stock launcher
                 val shortcuts = remember(app.id) { shortcutsOf(app) }
                 var choosingFolder by remember { mutableStateOf(false) }
+                var choosingCat by remember { mutableStateOf(false) }
                 shortcuts.forEach { sc ->
                     BasicText(
                         (sc.shortLabel ?: sc.longLabel ?: "").toString().lowercase(),
@@ -1281,7 +1303,14 @@ class MainActivity : ComponentActivity() {
                     }
                     if (app.id in favorites && favorites.size > 1 && letter == null && query == null) MenuItem(stringResource(R.string.fav_move)) { moving = true }
                     if (preview != null) MenuItem(stringResource(R.string.notif_dismiss)) { NotificationDots.dismiss(preview.key) }
-                    if (choosingFolder) {
+                    if (choosingCat) {
+                        // automatic (Android / built-in list), a category, or none
+                        val set = remember(catTick) { prefs.getString("cat:${app.pkg}", null) }
+                        val pick = { v: String? -> prefs.edit().apply { if (v == null) remove("cat:${app.pkg}") else putString("cat:${app.pkg}", v) }.apply(); catTick++ }
+                        FolderChoice(stringResource(R.string.cat_auto) + if (set == null) " ✓" else "") { pick(null) }
+                        Category.entries.forEach { c -> FolderChoice(stringResource(c.label) + if (set == c.key) " ✓" else "") { pick(c.key) } }
+                        FolderChoice(stringResource(R.string.cat_none) + if (set == "-") " ✓" else "") { pick("-") }
+                    } else if (choosingFolder) {
                         // where to: a new folder or one of the existing ones
                         FolderChoice(stringResource(R.string.folder_new)) { moveToFolder(app.id, null) }
                         folders.forEach { (fid, f) -> if (app.id !in f.apps) FolderChoice(f.name) { moveToFolder(app.id, fid) } }
@@ -1289,6 +1318,7 @@ class MainActivity : ComponentActivity() {
                     if (folderOf(app.id) != null) MenuItem(stringResource(R.string.folder_out)) { takeOutOfFolder(app.id) }
                     else BasicText(stringResource(R.string.folder), Modifier.clickable(interactionSource = null, indication = null) { choosingFolder = true }.padding(vertical = 6.dp), style = SmallText)
                     MenuItem(stringResource(R.string.tm_rename)) { renaming = app.id }
+                    BasicText(stringResource(R.string.category), Modifier.clickable(interactionSource = null, indication = null) { choosingCat = true }.padding(vertical = 6.dp), style = SmallText)
                     val custom = remember(iconTick, app.id) { iconFile(app).exists() }
                     MenuItem(stringResource(if (custom) R.string.icon_reset else R.string.icon_pick)) {
                         if (custom) { iconFile(app).delete(); iconTick++ }

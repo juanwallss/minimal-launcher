@@ -269,4 +269,17 @@
     <string name="pw_failed">couldn’t set it</string>
     <string name="music_headphones">headphones</string>
     <string name="s_music_headphones">music apps with headphones</string>
+    <string name="category">category</string>
+    <string name="cat_auto">automatic</string>
+    <string name="cat_none">none</string>
+    <string name="cat_bank">banking</string>
+    <string name="cat_shop">shopping</string>
+    <string name="cat_social">social</string>
+    <string name="cat_games">games</string>
+    <string name="cat_music">music</string>
+    <string name="cat_video">video</string>
+    <string name="cat_photos">photos</string>
+    <string name="cat_maps">maps</string>
+    <string name="cat_news">news</string>
+    <string name="cat_work">productivity</string>
 </resources>
