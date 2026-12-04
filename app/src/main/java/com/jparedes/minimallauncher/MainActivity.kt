@@ -779,11 +779,12 @@ class MainActivity : ComponentActivity() {
                                     } else {
                                         // empty search: the categories found among the apps; tap one to list its apps
                                         if (q != null && q.isBlank()) item(key = "cats") {
+                                            val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current // a tap hides it: room for the list
                                             FlowRow(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                                                 Category.entries.filter { !cats[it].isNullOrEmpty() }.forEach { c ->
                                                     BasicText(
                                                         stringResource(c.label),
-                                                        Modifier.clickable(interactionSource = null, indication = null) { category = if (category == c) null else c; menuFor = null }.padding(vertical = 6.dp),
+                                                        Modifier.clickable(interactionSource = null, indication = null) { category = if (category == c) null else c; menuFor = null; keyboard?.hide() }.padding(vertical = 6.dp),
                                                         style = SmallText.copy(color = if (category == c) Fg else Dim, fontSize = 15.sp),
                                                     )
                                                 }
