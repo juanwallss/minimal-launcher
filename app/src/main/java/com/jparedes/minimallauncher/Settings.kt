@@ -125,8 +125,8 @@ internal object Look {
     var barLeft by mutableStateOf(false)   // side bar on the left edge (left-handed)
     var font by mutableIntStateOf(0)       // index in FONTS
     var onboarded by mutableStateOf(true)  // first-run introduction seen (false only on a fresh install)
-    var barSpace by mutableIntStateOf(1)   // letter bar spacing: 0 compact · 1 normal · 2 wide
-    var barText by mutableIntStateOf(1)    // letter bar letter size: 0 small · 1 medium · 2 large
+    var barCell by mutableIntStateOf(18)   // letter bar: height of each letter's cell, dp (12–30)
+    var barTextSp by mutableIntStateOf(12) // letter bar: letter size, sp (8–22)
     var barLower by mutableStateOf(false)  // letter bar in lowercase (abc) instead of ABC
     var barHaptics by mutableIntStateOf(2) // letter bar vibration: 0 off · 1 soft · 2 normal · 3 strong
     const val ICON_GRAY = 0; const val ICON_COLOR = 1; const val ICON_THEMED = 2; const val ICON_NONE = 3
@@ -275,7 +275,7 @@ internal object Look {
         barBottom = p.getBoolean("barBottom", false)
         barLeft = p.getBoolean("barLeft", false)
         barHaptics = p.getInt("barHaptics", 2)
-        barSpace = p.getInt("barSpace", 1); barText = p.getInt("barText", 1); barLower = p.getBoolean("barLower", false)
+        barCell = p.getInt("barCell", 18); barTextSp = p.getInt("barTextSp", 12); barLower = p.getBoolean("barLower", false)
         iconStyle = p.getInt("iconStyle", if (p.getBoolean("colorIcons", false)) ICON_COLOR else ICON_GRAY) // old on/off migrated
         iconShape = p.getInt("iconShape", SHAPE_SYSTEM)
         veilFade = p.getBoolean("veilFade", false)
@@ -308,7 +308,7 @@ internal object Look {
     /** Back to defaults: appearance, home, gestures. Keeps favorites, hidden apps and widgets. */
     fun reset(ctx: Context) {
         val e = prefs?.edit() ?: return
-        (listOf("bg", "bgDim", "bgGray", "gradFrom", "gradTo", "clockSize", "clockStyle", "clockTop", "textSize", "clock24", "barBottom", "barLeft", "barHaptics", "barSpace", "barText", "barLower", "font", "colorIcons", "iconStyle", "iconShape", "veilFade", "veilSide", "blur", "gradDim", "textColor", "iconPack", "webSuggest", "musicOnHeadphones",
+        (listOf("bg", "bgDim", "bgGray", "gradFrom", "gradTo", "clockSize", "clockStyle", "clockTop", "textSize", "clock24", "barBottom", "barLeft", "barHaptics", "barCell", "barTextSp", "barLower", "font", "colorIcons", "iconStyle", "iconShape", "veilFade", "veilSide", "blur", "gradDim", "textColor", "iconPack", "webSuggest", "musicOnHeadphones",
             "info", "infoOff", "theme", "showRecents", "showMessages", "showPreviews", "showWidgets", "hideStatusBar") + GESTURE_DEFAULTS.keys.map { "g_$it" })
             .forEach { e.remove(it) }
         e.commit()
@@ -318,7 +318,7 @@ internal object Look {
     fun save() {
         val e = prefs?.edit() ?: return
         e.putString("bg", background).putInt("bgDim", dim).putBoolean("bgGray", gray).putInt("gradFrom", gradFrom).putInt("gradTo", gradTo)
-            .putInt("clockSize", clockSize).putInt("clockStyle", clockStyle).putInt("clockTop", clockTop).putInt("textSize", textSize).putBoolean("clock24", clock24).putBoolean("barBottom", barBottom).putBoolean("barLeft", barLeft).putInt("barHaptics", barHaptics).putInt("barSpace", barSpace).putInt("barText", barText).putBoolean("barLower", barLower).putInt("iconStyle", iconStyle).putInt("iconShape", iconShape).putBoolean("veilFade", veilFade).putBoolean("veilSide", veilSide).putInt("font", font).putBoolean("onboarded", onboarded).putString("infoOff", (INFO_ALL - info).joinToString(",")).putString("theme", theme).putBoolean("showRecents", showRecents).putBoolean("showMessages", showMessages).putBoolean("showPreviews", showPreviews).putBoolean("showWidgets", showWidgets).putBoolean("hideStatusBar", hideStatusBar)
+            .putInt("clockSize", clockSize).putInt("clockStyle", clockStyle).putInt("clockTop", clockTop).putInt("textSize", textSize).putBoolean("clock24", clock24).putBoolean("barBottom", barBottom).putBoolean("barLeft", barLeft).putInt("barHaptics", barHaptics).putInt("barCell", barCell).putInt("barTextSp", barTextSp).putBoolean("barLower", barLower).putInt("iconStyle", iconStyle).putInt("iconShape", iconShape).putBoolean("veilFade", veilFade).putBoolean("veilSide", veilSide).putInt("font", font).putBoolean("onboarded", onboarded).putString("infoOff", (INFO_ALL - info).joinToString(",")).putString("theme", theme).putBoolean("showRecents", showRecents).putBoolean("showMessages", showMessages).putBoolean("showPreviews", showPreviews).putBoolean("showWidgets", showWidgets).putBoolean("hideStatusBar", hideStatusBar)
             .putInt("blur", blur).putInt("gradDim", gradDim).putInt("textColor", textColor).putString("iconPack", iconPack).putString("scene", scene).putBoolean("webSuggest", webSuggest).putBoolean("musicOnHeadphones", musicOnHeadphones)
         gestures.forEach { (g, action) -> e.putString("g_$g", action) }
         e.apply()
@@ -843,12 +843,11 @@ private fun HomePage(set: (() -> Unit) -> Unit) {
         Choice(stringResource(R.string.s_bar_left), !Look.barBottom && Look.barLeft) { set { Look.barBottom = false; Look.barLeft = true } }
         Choice(stringResource(R.string.s_bar_bottom), Look.barBottom) { set { Look.barBottom = true } }
     }
-    val barSizes = listOf(R.string.s_small, R.string.s_medium, R.string.s_large).map { stringResource(it) }
     Section(stringResource(R.string.s_bar_space)) {
-        barSizes.forEachIndexed { i, label -> Choice(label, Look.barSpace == i) { set { Look.barSpace = i } } }
+        ValueSlider(Look.barCell, 12, 30, "${Look.barCell} dp") { Look.barCell = it }
     }
     Section(stringResource(R.string.s_bar_text)) {
-        barSizes.forEachIndexed { i, label -> Choice(label, Look.barText == i) { set { Look.barText = i } } }
+        ValueSlider(Look.barTextSp, 8, 22, "${Look.barTextSp} sp") { Look.barTextSp = it }
         Choice("ABC", !Look.barLower) { set { Look.barLower = false } }
         Choice("abc", Look.barLower) { set { Look.barLower = true } }
     }

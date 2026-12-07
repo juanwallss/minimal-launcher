@@ -1290,63 +1290,72 @@ class MainActivity : ComponentActivity() {
     private fun AppMenu(app: App) = key(app.id) {
         val cardKey = if (Look.showMessages && letter == null && query == null) cardMessages.firstOrNull()?.key else null
         val preview = if (Look.showPreviews) NotificationDots.previews.value[app.pkg]?.takeUnless { it.key == cardKey } else null
+        var choosingFolder by remember { mutableStateOf(false) }
+        var choosingCat by remember { mutableStateOf(false) }
+        // a soft rounded button; most close the sheet, the ones that open a sub-choice keep it
+        @Composable
+        fun Btn(label: String, on: Boolean = false, keepOpen: Boolean = false, onClick: () -> Unit) = BasicText(
+            label,
+            Modifier.clip(CircleShape).background(if (on) Fg.copy(alpha = 0.85f) else Fg.copy(alpha = 0.07f))
+                .clickable { if (!keepOpen) menuFor = null; onClick() }.padding(horizontal = 18.dp, vertical = 10.dp),
+            style = SmallText.copy(color = if (on) Bg else Fg, fontSize = 15.sp, shadow = null),
+        )
         Column {
-                Row(Modifier.padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Image(iconOf(app, Fg.toArgb(), Accent.toArgb()), null, Modifier.size(40.dp), colorFilter = IconFilter)
-                    BasicText(app.label.lowercase().replaceFirstChar { it.uppercase() }, style = RowText.copy(fontSize = 26.sp, fontWeight = FontWeight.Thin), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                // the app's own shortcuts (new chat, navigate home…), like a long-press on the stock launcher
-                val shortcuts = remember(app.id) { shortcutsOf(app) }
-                var choosingFolder by remember { mutableStateOf(false) }
-                var choosingCat by remember { mutableStateOf(false) }
-                shortcuts.forEach { sc ->
-                    BasicText(
-                        (sc.shortLabel ?: sc.longLabel ?: "").toString().lowercase(),
-                        Modifier.clickable(interactionSource = null, indication = null) {
-                            menuFor = null; runCatching { launcherApps.startShortcut(sc, null, null) }
-                        }.padding(vertical = 7.dp),
-                        style = SmallText.copy(color = Fg, fontSize = 15.sp),
-                    )
-                }
-                FlowRow(Modifier.padding(top = if (shortcuts.isEmpty()) 0.dp else 4.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-                    MenuItem(stringResource(if (app.id in favorites) R.string.fav_remove else R.string.fav_add)) {
-                        toggleFavorite(app)
-                    }
-                    if (app.id in favorites && favorites.size > 1 && letter == null && query == null) MenuItem(stringResource(R.string.fav_move)) { moving = true }
-                    if (preview != null) MenuItem(stringResource(R.string.notif_dismiss)) { NotificationDots.dismiss(preview.key) }
-                    if (choosingCat) {
-                        // automatic (Android / built-in list), a category, or none
-                        val set = remember(catTick) { prefs.getString("cat:${app.pkg}", null) }
-                        val pick = { v: String? -> prefs.edit().apply { if (v == null) remove("cat:${app.pkg}") else putString("cat:${app.pkg}", v) }.apply(); catTick++ }
-                        FolderChoice(stringResource(R.string.cat_auto) + if (set == null) " ✓" else "") { pick(null) }
-                        Category.entries.forEach { c -> FolderChoice(stringResource(c.label) + if (set == c.key) " ✓" else "") { pick(c.key) } }
-                        FolderChoice(stringResource(R.string.cat_none) + if (set == "-") " ✓" else "") { pick("-") }
-                    } else if (choosingFolder) {
-                        // where to: a new folder or one of the existing ones
-                        FolderChoice(stringResource(R.string.folder_new)) { moveToFolder(app.id, null) }
-                        folders.forEach { (fid, f) -> if (app.id !in f.apps) FolderChoice(f.name) { moveToFolder(app.id, fid) } }
-                    } else {
-                    if (folderOf(app.id) != null) MenuItem(stringResource(R.string.folder_out)) { takeOutOfFolder(app.id) }
-                    else BasicText(stringResource(R.string.folder), Modifier.clickable(interactionSource = null, indication = null) { choosingFolder = true }.padding(vertical = 6.dp), style = SmallText)
-                    MenuItem(stringResource(R.string.tm_rename)) { renaming = app.id }
-                    BasicText(stringResource(R.string.category), Modifier.clickable(interactionSource = null, indication = null) { choosingCat = true }.padding(vertical = 6.dp), style = SmallText)
+            Row(Modifier.padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Image(iconOf(app, Fg.toArgb(), Accent.toArgb()), null, Modifier.size(40.dp), colorFilter = IconFilter)
+                BasicText(app.label.lowercase().replaceFirstChar { it.uppercase() }, style = RowText.copy(fontSize = 26.sp, fontWeight = FontWeight.Thin), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            // the app's own shortcuts (new chat, navigate home…), like a long-press on the stock launcher: full-width rows
+            val shortcuts = remember(app.id) { shortcutsOf(app) }
+            if (!choosingCat && !choosingFolder) shortcuts.forEach { sc ->
+                BasicText(
+                    (sc.shortLabel ?: sc.longLabel ?: "").toString().lowercase(),
+                    Modifier.padding(bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Fg.copy(alpha = 0.07f))
+                        .clickable { menuFor = null; runCatching { launcherApps.startShortcut(sc, null, null) } }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    style = SmallText.copy(color = Fg, fontSize = 15.sp, shadow = null),
+                )
+            }
+            FlowRow(
+                Modifier.padding(top = if (shortcuts.isEmpty() || choosingCat || choosingFolder) 0.dp else 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (choosingCat) {
+                    // automatic (Android / built-in list), a category, or none
+                    val set = remember(catTick) { prefs.getString("cat:${app.pkg}", null) }
+                    val pick = { v: String? -> prefs.edit().apply { if (v == null) remove("cat:${app.pkg}") else putString("cat:${app.pkg}", v) }.apply(); catTick++ }
+                    Btn("‹", keepOpen = true) { choosingCat = false }
+                    Btn(stringResource(R.string.cat_auto), on = set == null) { pick(null) }
+                    Category.entries.forEach { c -> Btn(stringResource(c.label), on = set == c.key) { pick(c.key) } }
+                    Btn(stringResource(R.string.cat_none), on = set == "-") { pick("-") }
+                } else if (choosingFolder) {
+                    // where to: a new folder or one of the existing ones
+                    Btn("‹", keepOpen = true) { choosingFolder = false }
+                    Btn(stringResource(R.string.folder_new)) { moveToFolder(app.id, null) }
+                    folders.forEach { (fid, f) -> if (app.id !in f.apps) Btn(f.name) { moveToFolder(app.id, fid) } }
+                } else {
+                    Btn(stringResource(if (app.id in favorites) R.string.fav_remove else R.string.fav_add)) { toggleFavorite(app) }
+                    if (app.id in favorites && favorites.size > 1 && letter == null && query == null) Btn(stringResource(R.string.fav_move)) { moving = true }
+                    if (preview != null) Btn(stringResource(R.string.notif_dismiss)) { NotificationDots.dismiss(preview.key) }
+                    if (folderOf(app.id) != null) Btn(stringResource(R.string.folder_out)) { takeOutOfFolder(app.id) }
+                    else Btn(stringResource(R.string.folder), keepOpen = true) { choosingFolder = true }
+                    Btn(stringResource(R.string.tm_rename)) { renaming = app.id }
+                    Btn(stringResource(R.string.category), keepOpen = true) { choosingCat = true }
                     val custom = remember(iconTick, app.id) { iconFile(app).exists() }
-                    MenuItem(stringResource(if (custom) R.string.icon_reset else R.string.icon_pick)) {
+                    Btn(stringResource(if (custom) R.string.icon_reset else R.string.icon_pick)) {
                         if (custom) { iconFile(app).delete(); iconTick++ }
                         else { iconFor = app; pickIcon.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                     }
-                    MenuItem(stringResource(R.string.info)) {
+                    Btn(stringResource(R.string.info)) {
                         if (app.user != null) runCatching { launcherApps.startAppDetailsActivity(ComponentName(app.pkg, app.activity), app.user, null, null) }
                         else safeStart(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${app.pkg}")))
                     }
-                    MenuItem(stringResource(if (app.id in hidden) R.string.show else R.string.hide)) {
-                        hidden = toggle(hidden, app, "hidden")
-                    }
-                    MenuItem(stringResource(R.string.uninstall)) {
+                    Btn(stringResource(if (app.id in hidden) R.string.show else R.string.hide)) { hidden = toggle(hidden, app, "hidden") }
+                    Btn(stringResource(R.string.uninstall)) {
                         safeStart(Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.pkg}")).apply { app.user?.let { putExtra(Intent.EXTRA_USER, it) } })
                     }
-                    }
                 }
+            }
         }
     }
 
@@ -1999,9 +2008,9 @@ private fun LetterBar(letters: List<String>, selected: String?, horizontal: Bool
     val tight = LocalConfiguration.current.run { screenWidthDp > screenHeightDp }
     val pad = if (horizontal) 0.dp else if (tight) 12.dp else 48.dp
     // settings → home → letter bar: spacing (cell size), letter size, and ABC / abc
-    val cell = listOf(15.dp, 18.dp, 23.dp)[Look.barSpace.coerceIn(0, 2)]
-    val barH = listOf(34.dp, 40.dp, 48.dp)[Look.barSpace.coerceIn(0, 2)]
-    val textSp = listOf(10f, 12f, 15f)[Look.barText.coerceIn(0, 2)] - if (tight && !horizontal) 2f else 0f
+    val cell = Look.barCell.dp
+    val barH = (Look.barCell * 2.2f).coerceAtLeast(30f).dp
+    val textSp = Look.barTextSp - if (tight && !horizontal) 2f else 0f
     fun shownCase(l: String) = if (Look.barLower) l.lowercase() else l
     val strip = Modifier.pointerInput(letters, horizontal) {
         var last: String? = null
