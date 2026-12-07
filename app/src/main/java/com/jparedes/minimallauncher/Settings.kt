@@ -55,6 +55,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.BlendMode
@@ -411,6 +412,9 @@ private fun ThemeChoice(label: String, key: String, swatch: Color?, set: (() -> 
     Choice(label, on, leading = dot?.let { { Box(Modifier.size(9.dp).background(it, CircleShape)) } }) { set { Look.theme = key } }
 }
 
+/** A slider is being dragged: the settings sheet turns see-through so the change shows on the home behind it. */
+private var sliding by mutableStateOf(false)
+
 private enum class SettingsPage { APPEARANCE, HOME, GESTURES, PERMISSIONS }
 
 /**
@@ -467,11 +471,12 @@ fun SettingsScreen(
         }
     }
 
+    val sheetAlpha by androidx.compose.animation.core.animateFloatAsState(if (sliding) 0.3f else 1f, tween(180), label = "sheetAlpha")
     Box(Modifier.fillMaxSize()) {
     // light scrim: the home stays readable behind the sheet; a tap on it closes settings
     Box(
         Modifier.fillMaxSize().animateEnterExit(enter = fadeIn(tween(260)), exit = fadeOut(tween(200)))
-            .background(Color.Black.copy(alpha = 0.18f)).clickable(interactionSource = null, indication = null, onClick = onClose)
+            .graphicsLayer { alpha = sheetAlpha }.background(Color.Black.copy(alpha = 0.18f)).clickable(interactionSource = null, indication = null, onClick = onClose)
     )
     // the settings page keeps the default text colors (a light custom color would vanish on its light background)
     androidx.compose.runtime.CompositionLocalProvider(LocalPlainText provides true) {
@@ -481,6 +486,7 @@ fun SettingsScreen(
             exit = androidx.compose.animation.slideOutVertically(tween(220)) { it },
         ).widthIn(max = 680.dp).fillMaxWidth().fillMaxHeight(height)
             .offset { androidx.compose.ui.unit.IntOffset(0, pulled.roundToInt()) }
+            .graphicsLayer { alpha = sheetAlpha }
             .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(Bg)
             .pointerInput(Unit) { detectTapGestures { } } // taps on empty parts of the sheet don't reach the scrim
             .nestedScroll(pull)
@@ -1002,7 +1008,7 @@ private fun ValueSlider(value: Int, min: Int, max: Int, label: String, step: Int
             Modifier.weight(1f).height(36.dp)
                 .pointerInput(Unit) { detectTapGestures { onChange(valueAt(it.x, size.width)); Look.save() } }
                 .pointerInput(Unit) {
-                    detectHorizontalDragGestures(onDragEnd = { Look.save() }, onDragCancel = { Look.save() }) { change, _ ->
+                    detectHorizontalDragGestures(onDragStart = { sliding = true }, onDragEnd = { sliding = false; Look.save() }, onDragCancel = { sliding = false; Look.save() }) { change, _ ->
                         change.consume()
                         onChange(valueAt(change.position.x, size.width))
                     }
@@ -1028,7 +1034,7 @@ private fun HueSlider(hue: Int, onChange: (Int) -> Unit) {
         Modifier.fillMaxWidth().padding(top = 6.dp).height(36.dp)
             .pointerInput(Unit) { detectTapGestures { onChange(valueAt(it.x, size.width)); Look.save() } }
             .pointerInput(Unit) {
-                detectHorizontalDragGestures(onDragEnd = { Look.save() }, onDragCancel = { Look.save() }) { change, _ ->
+                detectHorizontalDragGestures(onDragStart = { sliding = true }, onDragEnd = { sliding = false; Look.save() }, onDragCancel = { sliding = false; Look.save() }) { change, _ ->
                     change.consume()
                     onChange(valueAt(change.position.x, size.width))
                 }
