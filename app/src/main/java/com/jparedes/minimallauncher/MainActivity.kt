@@ -1998,6 +1998,11 @@ private fun LetterBar(letters: List<String>, selected: String?, horizontal: Bool
     // landscape leaves ~380dp of height for ~22 letters: smaller margins and letters so they all fit
     val tight = LocalConfiguration.current.run { screenWidthDp > screenHeightDp }
     val pad = if (horizontal) 0.dp else if (tight) 12.dp else 48.dp
+    // settings → home → letter bar: spacing (cell size), letter size, and ABC / abc
+    val cell = listOf(15.dp, 18.dp, 23.dp)[Look.barSpace.coerceIn(0, 2)]
+    val barH = listOf(34.dp, 40.dp, 48.dp)[Look.barSpace.coerceIn(0, 2)]
+    val textSp = listOf(10f, 12f, 15f)[Look.barText.coerceIn(0, 2)] - if (tight && !horizontal) 2f else 0f
+    fun shownCase(l: String) = if (Look.barLower) l.lowercase() else l
     val strip = Modifier.pointerInput(letters, horizontal) {
         var last: String? = null
         fun length() = (if (horizontal) size.width else size.height).toFloat()
@@ -2067,19 +2072,19 @@ private fun LetterBar(letters: List<String>, selected: String?, horizontal: Bool
             if (horizontal) translationY = -bend * BEND_BOTTOM.toPx() else translationX = (if (left) bend else -bend) * BEND_SIDE.toPx()
         }
         val color = if (on) base else androidx.compose.ui.graphics.lerp(base, fg, 0.55f * bend)
-        if (l == STAR) StarIcon(color, bent.size(if (tight && !horizontal) 10.dp else 12.dp))
-        else if (l == MORE) MoreIcon(color, bent.size(if (tight && !horizontal) 7.dp else 8.dp))
+        if (l == STAR) StarIcon(color, bent.size((textSp).dp))
+        else if (l == MORE) MoreIcon(color, bent.size((textSp * 0.67f).dp))
         else BasicText(
-            l, bent, // uppercase, like the bubble
+            shownCase(l), bent,
             style = TextStyle(
-                color = color, fontFamily = Thin, shadow = shadow, fontSize = if (tight && !horizontal) 10.sp else 12.sp,
+                color = color, fontFamily = Thin, shadow = shadow, fontSize = textSp.sp,
                 fontWeight = if (on) FontWeight.Normal else FontWeight.Light,
             ),
         )
     }
-    BoxWithConstraints(if (horizontal) Modifier.fillMaxWidth().height(40.dp) else Modifier.width(44.dp).fillMaxHeight()) {
-        // side bar: compact 18dp cells, sitting low (thumb reach) — not stretched over the whole height
-        val stripH = minOf(maxHeight - pad * 2, 18.dp * letters.size)
+    BoxWithConstraints(if (horizontal) Modifier.fillMaxWidth().height(barH) else Modifier.width(44.dp).fillMaxHeight()) {
+        // side bar: compact cells (18dp by default), sitting low (thumb reach) — not stretched over the whole height
+        val stripH = minOf(maxHeight - pad * 2, cell * letters.size)
         val top = pad + (maxHeight - pad * 2 - stripH) * 0.8f
         if (horizontal) {
             // fixed-width cells so the strip doesn't shift when the selected letter grows
@@ -2113,7 +2118,7 @@ private fun LetterBar(letters: List<String>, selected: String?, horizontal: Bool
                         val p = emerge.value
                         val b = bubble.toPx()
                         if (horizontal) {
-                            val fromY = (40.dp.toPx() - b) / 2         // centered on the strip
+                            val fromY = (barH.toPx() - b) / 2         // centered on the strip
                             val toY = -(b + BEND_BOTTOM.toPx() + 10.dp.toPx()) // just above the bent letter under the finger
                             IntOffset((lastPos - b / 2).toInt(), (fromY + (toY - fromY) * p).toInt())
                         } else {
@@ -2134,7 +2139,7 @@ private fun LetterBar(letters: List<String>, selected: String?, horizontal: Bool
             ) {
                 if (shown == STAR) StarIcon(Bg, Modifier.size(26.dp))
                 else if (shown == MORE) MoreIcon(Bg, Modifier.size(16.dp))
-                else BasicText(shown.uppercase(), style = TextStyle(color = Bg, fontSize = 30.sp, fontFamily = Thin, fontWeight = FontWeight.Normal))
+                else BasicText(shownCase(shown.uppercase()), style = TextStyle(color = Bg, fontSize = 30.sp, fontFamily = Thin, fontWeight = FontWeight.Normal))
             }
         }
     }

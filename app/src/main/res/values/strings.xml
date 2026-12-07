@@ -282,4 +282,6 @@
     <string name="cat_maps">maps</string>
     <string name="cat_news">news</string>
     <string name="cat_work">productivity</string>
+    <string name="s_bar_space">letter bar size</string>
+    <string name="s_bar_text">letter bar letters</string>
 </resources>
