@@ -40,6 +40,10 @@ import android.appwidget.AppWidgetManager
 import androidx.lifecycle.lifecycleScope
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.gestures.draggable
+import kotlin.math.roundToInt
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.rememberCoroutineScope
@@ -900,6 +904,10 @@ class MainActivity : ComponentActivity() {
                 }
                 if (!Look.barBottom && !Look.barLeft) LetterBar(barLetters, letter, onTouch = { scrubbing = it }) { letter = it; query = null; menuFor = null }
             }
+            // long-press on an app: its menu slides up as a sheet, like settings (kept while it slides away)
+            val menuApp = apps.find { it.id == menuFor }
+            val shownMenuApp = remember { mutableStateOf<App?>(null) }.apply { if (menuApp != null) value = menuApp }
+            MenuSheet(menuApp != null, onClose = { menuFor = null }) { shownMenuApp.value?.let { AppMenu(it) } }
             SettingsScreen(
                 open = settingsOpen,
                 onPickPhoto = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
@@ -1274,12 +1282,19 @@ class MainActivity : ComponentActivity() {
                     BasicText("›", Modifier.padding(end = 12.dp), style = RowText.copy(color = Dim))
                 }
             } }
-            AnimatedVisibility(
-                menuFor == app.id,
-                enter = expandVertically(tween(180)) + fadeIn(tween(180)),
-                exit = shrinkVertically(tween(150)) + fadeOut(tween(120)),
-            ) {
-                Column(Modifier.padding(bottom = 12.dp)) {
+        }
+    }
+
+    /** Long-press menu of [app], inside a [MenuSheet]: icon and name, the app's own shortcuts, then the options. */
+    @Composable
+    private fun AppMenu(app: App) = key(app.id) {
+        val cardKey = if (Look.showMessages && letter == null && query == null) cardMessages.firstOrNull()?.key else null
+        val preview = if (Look.showPreviews) NotificationDots.previews.value[app.pkg]?.takeUnless { it.key == cardKey } else null
+        Column {
+                Row(Modifier.padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Image(iconOf(app, Fg.toArgb(), Accent.toArgb()), null, Modifier.size(40.dp), colorFilter = IconFilter)
+                    BasicText(app.label.lowercase().replaceFirstChar { it.uppercase() }, style = RowText.copy(fontSize = 26.sp, fontWeight = FontWeight.Thin), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 // the app's own shortcuts (new chat, navigate home…), like a long-press on the stock launcher
                 val shortcuts = remember(app.id) { shortcutsOf(app) }
                 var choosingFolder by remember { mutableStateOf(false) }
@@ -1332,10 +1347,48 @@ class MainActivity : ComponentActivity() {
                     }
                     }
                 }
+        }
+    }
+
+    /** A sheet that slides up over the home view (like settings): light scrim above, tap it, pull the sheet down or press back to close. */
+    @OptIn(androidx.compose.animation.ExperimentalAnimationApi::class)
+    @Composable
+    private fun MenuSheet(open: Boolean, onClose: () -> Unit, content: @Composable () -> Unit) =
+        AnimatedVisibility(open, enter = androidx.compose.animation.EnterTransition.None, exit = androidx.compose.animation.ExitTransition.None) {
+            var pulled by remember { mutableFloatStateOf(0f) }
+            val closeAt = with(LocalDensity.current) { 90.dp.toPx() }
+            val maxH = (LocalConfiguration.current.screenHeightDp * 0.8f).dp
+            Box(Modifier.fillMaxSize()) {
+                Box(
+                    Modifier.fillMaxSize().animateEnterExit(enter = fadeIn(tween(220)), exit = fadeOut(tween(180)))
+                        .background(Color.Black.copy(alpha = 0.18f)).clickable(interactionSource = null, indication = null, onClick = onClose)
+                )
+                androidx.compose.runtime.CompositionLocalProvider(LocalPlainText provides true) {
+                Column(
+                    Modifier.align(Alignment.BottomCenter).animateEnterExit(
+                        enter = slideInVertically(tween(280, easing = FastOutSlowInEasing)) { it },
+                        exit = slideOutVertically(tween(200)) { it },
+                    ).widthIn(max = 680.dp).fillMaxWidth()
+                        .offset { IntOffset(0, pulled.roundToInt()) }
+                        .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(Bg)
+                        .draggable(
+                            androidx.compose.foundation.gestures.rememberDraggableState { d -> pulled = (pulled + d).coerceAtLeast(0f) },
+                            androidx.compose.foundation.gestures.Orientation.Vertical,
+                            onDragStopped = { v -> if (pulled > closeAt || v > 1800f) onClose() else pulled = 0f },
+                        )
+                        .pointerInput(Unit) { detectTapGestures { } } // taps on the sheet don't reach the scrim
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal + androidx.compose.foundation.layout.WindowInsetsSides.Bottom))
+                        .heightIn(max = maxH).verticalScroll(rememberScrollState())
+                        .padding(start = 32.dp, end = 28.dp, top = 12.dp, bottom = 28.dp)
+                ) {
+                    Box(Modifier.fillMaxWidth().padding(bottom = 16.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(width = 36.dp, height = 4.dp).clip(CircleShape).background(Dim.copy(alpha = 0.45f)))
+                    }
+                    content()
+                }
                 }
             }
         }
-    }
 
     /** Manifest and dynamic shortcuts of [pkg]; empty unless Minimal is the default home app (only it may read them). */
     private fun shortcutsOf(app: App): List<android.content.pm.ShortcutInfo> = runCatching {
@@ -1481,7 +1534,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             // open: its apps float in a card to the right of the folder, kept on screen (a last folder opens upward)
-            if (open && !moving) androidx.compose.ui.window.Popup(
+            if (open && !moving && (menuFor == null || menuFor!!.startsWith(FOLDER))) androidx.compose.ui.window.Popup( // steps aside while an app's menu sheet is up
                 popupPositionProvider = FolderPopupPosition(with(LocalDensity.current) { 12.dp.roundToPx() }),
                 onDismissRequest = { openFolder = null },
                 properties = androidx.compose.ui.window.PopupProperties(focusable = true),
