@@ -47,6 +47,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.blur
@@ -404,19 +410,22 @@ private fun ThemeChoice(label: String, key: String, swatch: Color?, set: (() -> 
 private enum class SettingsPage { APPEARANCE, HOME, GESTURES, PERMISSIONS }
 
 /**
- * Full-screen settings, opened by long-pressing the time. Opaque (the wallpaper never shows behind it):
- * a list of categories with a one-line summary each, and one page per category.
+ * Settings, opened by long-pressing the time: a sheet that slides up over the home screen, which stays visible
+ * (and live) above it, so every change shows on the real clock and list as it's made. A list of categories with a
+ * one-line summary each, and one page per category. Closes with "done", a tap above it, back, or a pull down.
+ * The wallpaper browser and the gesture app picker take the whole screen.
  */
+@OptIn(androidx.compose.animation.ExperimentalAnimationApi::class)
 @Composable
 fun SettingsScreen(
+    open: Boolean,
     onPickPhoto: () -> Unit,
     onBackgroundChanged: () -> Unit,
     onThemeApplied: (photo: Boolean) -> Unit, // reload the background (and its photo, when the theme brought one)
     apps: List<App>,
-    background: ImageBitmap?,
     resumeTick: Int,          // bumps when the launcher resumes, so permission states re-read after visiting Settings
     onClose: () -> Unit,
-) {
+) = androidx.compose.animation.AnimatedVisibility(open, enter = androidx.compose.animation.EnterTransition.None, exit = androidx.compose.animation.ExitTransition.None) {
     fun set(change: () -> Unit) { change(); Look.save() }
     val ctx = LocalContext.current
     var page by remember { mutableStateOf<SettingsPage?>(null) }
@@ -426,9 +435,62 @@ fun SettingsScreen(
         if (pickingAppFor != null) pickingAppFor = null else page = null
     }
 
+    // sheet height: about 60 % of the screen, leaving the clock and favorites in view; all of it on short screens
+    // (landscape) and while browsing wallpapers or picking an app
+    val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+    val full = browsing || pickingAppFor != null
+    val height by androidx.compose.animation.core.animateFloatAsState(if (full) 1f else if (screenH < 520) 0.9f else 0.62f, tween(300), label = "sheetHeight")
+    // pulled down (px): by the grip, or by the page itself once it's scrolled to the top; far or fast enough closes it
+    var pulled by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val closeAt = with(androidx.compose.ui.platform.LocalDensity.current) { 110.dp.toPx() }
+    fun settle(velocity: Float) {
+        if (pulled > closeAt || velocity > 1800f) onClose()
+        else scope.launch { androidx.compose.animation.core.animate(pulled, 0f, animationSpec = tween(200)) { v, _ -> pulled = v } }
+    }
+    val pull = remember {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource) =
+                if (available.y < 0 && pulled > 0f) { val used = maxOf(available.y, -pulled); pulled += used; androidx.compose.ui.geometry.Offset(0f, used) }
+                else androidx.compose.ui.geometry.Offset.Zero
+            override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource) =
+                if (available.y > 0 && source == androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput) { pulled += available.y; androidx.compose.ui.geometry.Offset(0f, available.y) }
+                else androidx.compose.ui.geometry.Offset.Zero
+            override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+                if (pulled <= 0f) return androidx.compose.ui.unit.Velocity.Zero
+                settle(available.y); return available
+            }
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+    // light scrim: the home stays readable behind the sheet; a tap on it closes settings
+    Box(
+        Modifier.fillMaxSize().animateEnterExit(enter = fadeIn(tween(260)), exit = fadeOut(tween(200)))
+            .background(Color.Black.copy(alpha = 0.18f)).clickable(interactionSource = null, indication = null, onClick = onClose)
+    )
     // the settings page keeps the default text colors (a light custom color would vanish on its light background)
     androidx.compose.runtime.CompositionLocalProvider(LocalPlainText provides true) {
-    Box(Modifier.fillMaxSize().background(Bg)) {
+    Column(
+        Modifier.align(Alignment.BottomCenter).animateEnterExit(
+            enter = androidx.compose.animation.slideInVertically(tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it },
+            exit = androidx.compose.animation.slideOutVertically(tween(220)) { it },
+        ).widthIn(max = 680.dp).fillMaxWidth().fillMaxHeight(height)
+            .offset { androidx.compose.ui.unit.IntOffset(0, pulled.roundToInt()) }
+            .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(Bg)
+            .pointerInput(Unit) { detectTapGestures { } } // taps on empty parts of the sheet don't reach the scrim
+            .nestedScroll(pull)
+    ) {
+    // grip: drag it down to close
+    if (!full) Box(
+        Modifier.fillMaxWidth().draggable(
+            androidx.compose.foundation.gestures.rememberDraggableState { d -> pulled = (pulled + d).coerceAtLeast(0f) },
+            androidx.compose.foundation.gestures.Orientation.Vertical,
+            onDragStopped = { v -> settle(v) },
+        ).padding(top = 12.dp, bottom = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) { Box(Modifier.size(width = 36.dp, height = 4.dp).clip(CircleShape).background(Dim.copy(alpha = 0.45f))) }
+    Box(Modifier.fillMaxWidth().weight(1f)) {
         if (browsing) { WallpaperBrowser(onClose = { browsing = false }, onUsed = { browsing = false; onThemeApplied(true) }); return@Box }
         pickingAppFor?.let { g ->
             AppPicker(apps, onPick = { app -> set { Look.gestures[g] = "app:${app.id}" }; pickingAppFor = null }, onCancel = { pickingAppFor = null })
@@ -444,12 +506,12 @@ fun SettingsScreen(
             label = "settingsPage",
         ) { p ->
             Column(
-                Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState())
-                    .padding(start = 36.dp, end = 28.dp, top = 48.dp, bottom = 48.dp).widthIn(max = 620.dp)
+                Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                    .verticalScroll(rememberScrollState()).padding(start = 36.dp, end = 28.dp, top = 12.dp, bottom = 48.dp).widthIn(max = 620.dp)
             ) {
                 if (p == null) {
-                    Row(Modifier.fillMaxWidth().padding(bottom = 28.dp), verticalAlignment = Alignment.CenterVertically) {
-                        BasicText(stringResource(R.string.s_title), Modifier.weight(1f), style = RowText.copy(fontSize = 44.sp, fontWeight = FontWeight.Thin))
+                    Row(Modifier.fillMaxWidth().padding(bottom = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                        BasicText(stringResource(R.string.s_title), Modifier.weight(1f), style = RowText.copy(fontSize = 34.sp, fontWeight = FontWeight.Thin))
                         BasicText(
                             stringResource(R.string.s_done),
                             Modifier.clip(CircleShape).background(Fg.copy(alpha = 0.07f))
@@ -480,7 +542,7 @@ fun SettingsScreen(
                         BasicText(stringResource(p.title), style = RowText.copy(fontSize = 34.sp, fontWeight = FontWeight.Thin))
                     }
                     when (p) {
-                        SettingsPage.APPEARANCE -> AppearancePage(::set, onPickPhoto, onBackgroundChanged, background, onThemeApplied) { browsing = true }
+                        SettingsPage.APPEARANCE -> AppearancePage(::set, onPickPhoto, onBackgroundChanged, onThemeApplied) { browsing = true }
                         SettingsPage.HOME -> HomePage(::set)
                         SettingsPage.GESTURES -> GesturesPage(::set, apps) { pickingAppFor = it }
                         SettingsPage.PERMISSIONS -> PermissionsPage(resumeTick)
@@ -488,6 +550,8 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+    } // sheet
     }
     }
 }
@@ -598,9 +662,9 @@ private fun PhoneWallpaperSection() {
 }
 
 @Composable
-private fun AppearancePage(set: (() -> Unit) -> Unit, onPickPhoto: () -> Unit, onBackgroundChanged: () -> Unit, background: ImageBitmap?, onThemeApplied: (Boolean) -> Unit, onBrowse: () -> Unit) {
+private fun AppearancePage(set: (() -> Unit) -> Unit, onPickPhoto: () -> Unit, onBackgroundChanged: () -> Unit, onThemeApplied: (Boolean) -> Unit, onBrowse: () -> Unit) {
     val sizes = listOf(R.string.s_small, R.string.s_medium, R.string.s_large).map { stringResource(it) }
-    Preview(background)
+    // no preview card: the real home shows above the sheet
     ThemesSection(onThemeApplied)
     Section(stringResource(R.string.s_background)) {
         Choice(stringResource(R.string.s_bg_none), Look.background == Look.BG_NONE) { set { Look.background = Look.BG_NONE }; onBackgroundChanged() }
@@ -742,47 +806,6 @@ private fun ThemesSection(onApplied: (Boolean) -> Unit) {
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { done() }),
         )
-    }
-}
-
-/**
- * Live preview of the home background (photo or system wallpaper + dim veil) with a sample clock,
- * since the settings panel itself is opaque. For the system wallpaper the card punches a hole through the
- * (transparent) window so Android's wallpaper shows inside it.
- */
-@Composable
-private fun Preview(background: ImageBitmap?) {
-    val shape = RoundedCornerShape(22.dp)
-    val bg = Bg
-    val gradient = gradientBrush()
-    Box(
-        Modifier.padding(top = 12.dp).fillMaxWidth().height(170.dp).clip(shape).border(0.5.dp, Dim.copy(alpha = 0.5f), shape)
-            .drawBehind {
-                if (Look.background == Look.BG_SYSTEM) drawRect(Color.Black, blendMode = BlendMode.Clear) // window hole → wallpaper
-                else if (Look.background == Look.BG_NONE) drawRect(bg)
-                else if (Look.background == Look.BG_GRADIENT) drawRect(gradient)
-            },
-    ) {
-        if (Look.background == Look.BG_PHOTO && background != null) {
-            Image(background, null, Modifier.fillMaxSize().blur((Look.blur * 0.55f).dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Rectangle), contentScale = ContentScale.Crop, colorFilter = if (Look.gray) Grayscale else null)
-        }
-        if (Look.veiled && (Look.dim > 0 || Look.veilSide)) Box(Modifier.fillMaxSize().background(veilBrush(bg)))
-        if (Look.background == Look.BG_GRADIENT && Look.gradDim > 0) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = Look.gradDim / 100f)))
-        val now = remember { java.time.LocalDateTime.now() }
-        androidx.compose.runtime.CompositionLocalProvider(LocalPlainText provides false) {
-        Column(Modifier.align(Alignment.CenterStart).padding(start = 24.dp)) {
-            val style = ClockStyle.entries.getOrElse(Look.clockStyle) { ClockStyle.THIN }
-            val time = now.format(java.time.format.DateTimeFormatter.ofPattern(Look.timePattern())).lowercase()
-            val short = now.format(java.time.format.DateTimeFormatter.ofPattern("d MMM")).trimEnd('.')
-            ClockFace(style, now, Look.clockSp * 0.55f, band = listOf(time.uppercase(), short.uppercase()))
-            val line = when {
-                style == ClockStyle.DAY || style.timeBelow -> "$time  ·  ${short.lowercase()}"
-                style == ClockStyle.SPLIT -> ""
-                else -> now.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM")).lowercase()
-            }
-            if (line.isNotEmpty()) BasicText(line, style = SmallText.copy(fontSize = 12.sp))
-        }
-    }
     }
 }
 

@@ -657,6 +657,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             LaunchedEffect(Look.hideStatusBar) { applyStatusBar() }
+            LaunchedEffect(settingsOpen) { if (settingsOpen) resetView() } // the clean home view shows behind the settings sheet
             BackHandler { // home screen never exits
                 when {
                     settingsOpen -> settingsOpen = false
@@ -710,27 +711,8 @@ class MainActivity : ComponentActivity() {
                 onRequest = { askAny.launch(it) },
                 onMakeHome = { i -> runCatching { askHome.launch(i) }.onFailure { safeStart(Intent(Settings.ACTION_HOME_SETTINGS)) } },
                 onDone = { Look.onboarded = true; Look.save() },
-            ) else AnimatedContent(
-                settingsOpen,
-                transitionSpec = {
-                    (fadeIn(tween(260)) + slideInVertically(tween(260)) { if (targetState) it / 12 else -it / 12 }) togetherWith fadeOut(tween(180))
-                },
-                label = "settings",
-            ) { inSettings ->
-            if (inSettings) SettingsScreen(
-                onPickPhoto = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                onBackgroundChanged = ::applyWindowBackground,
-                onThemeApplied = { photo ->
-                    applyWindowBackground()
-                    if (photo) lifecycleScope.launch {
-                        bgImage = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(bgFile.path)?.also { Look.photoAccent = photoAccent(it) }?.asImageBitmap() }
-                    }
-                },
-                apps = apps,
-                background = bgImage,
-                resumeTick = resumes,
-                onClose = { settingsOpen = false },
             ) else {
+            // the home is always drawn; settings slide up over it as a sheet, so each change shows behind it right away
             // Pieces shared by the portrait (one column) and landscape (two panes) layouts
             val listPane: @Composable (Modifier) -> Unit = { m ->
                     Box(m) {
@@ -918,8 +900,21 @@ class MainActivity : ComponentActivity() {
                 }
                 if (!Look.barBottom && !Look.barLeft) LetterBar(barLetters, letter, onTouch = { scrubbing = it }) { letter = it; query = null; menuFor = null }
             }
-            } // home
-            } // settings ↔ home
+            SettingsScreen(
+                open = settingsOpen,
+                onPickPhoto = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                onBackgroundChanged = ::applyWindowBackground,
+                onThemeApplied = { photo ->
+                    applyWindowBackground()
+                    if (photo) lifecycleScope.launch {
+                        bgImage = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(bgFile.path)?.also { Look.photoAccent = photoAccent(it) }?.asImageBitmap() }
+                    }
+                },
+                apps = apps,
+                resumeTick = resumes,
+                onClose = { settingsOpen = false },
+            )
+            } // home + settings sheet
             } // layers
         }
     }
